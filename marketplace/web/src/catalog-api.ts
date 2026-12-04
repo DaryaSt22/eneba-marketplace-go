@@ -1,0 +1,80 @@
+/** A product summary returned by the marketplace catalog API. */
+export interface Product {
+  id: number;
+  slug: string;
+  title: string;
+  platform: string;
+  region: string;
+  coverUrl?: string;
+  minPriceCents: number | null;
+}
+
+/** A selectable listing from one seller, priced in euro cents. */
+export interface Offer {
+  id: number;
+  sellerId: number;
+  sellerName: string;
+  priceCents: number;
+  available: boolean;
+}
+
+/** Details and offers for a single product. */
+export interface ProductDetail extends Product {
+  description: string;
+  offers: Offer[];
+}
+
+/** Reads the catalog or filters it by the supplied title query. */
+export function listProducts(
+  signal: AbortSignal,
+  query = "",
+): Promise<Product[]> {
+  const search = query ? `?${new URLSearchParams({ q: query })}` : "";
+  return readProducts(`/api/v1/products${search}`, signal);
+}
+
+/** Reads the homepage selection in its configured order. */
+export function listBestsellers(signal: AbortSignal): Promise<Product[]> {
+  return readProducts("/api/v1/home/bestsellers", signal);
+}
+
+/** Reads one product and returns null for an unknown slug. */
+export async function getProduct(
+  slug: string,
+  signal: AbortSignal,
+): Promise<ProductDetail | null> {
+  const response = await fetch(`/api/v1/products/${encodeURIComponent(slug)}`, {
+    signal,
+  });
+  if (response.status === 404) {
+    return null;
+  }
+  const product = await readJson<ProductDetail>(response);
+  if (!Array.isArray(product?.offers)) {
+    throw new Error("Product response is missing its seller offers.");
+  }
+  return product;
+}
+
+/** Reads a list response and returns its product summaries. */
+async function readProducts(
+  path: string,
+  signal: AbortSignal,
+): Promise<Product[]> {
+  const catalog = await readJson<{ items: Product[] }>(
+    await fetch(path, { signal }),
+  );
+  if (!Array.isArray(catalog?.items)) {
+    throw new Error("Catalog response is missing its product list.");
+  }
+  return catalog.items;
+}
+
+/** Parses the JSON body of a successful API response. */
+async function readJson<T>(response: Response): Promise<T> {
+  if (!response.ok) {
+    throw new Error(`Catalog request returned HTTP ${response.status}.`);
+  }
+
+  return response.json();
+}

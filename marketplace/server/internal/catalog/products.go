@@ -1,0 +1,171 @@
+// Package catalog reads the marketplace's product catalog.
+package catalog
+
+import (
+	"context"
+	"database/sql"
+	"strings"
+)
+
+// Product is the summary returned for a product in the catalog list.
+type Product struct {
+	ID            int64   `json:"id"`
+	Slug          string  `json:"slug"`
+	Title         string  `json:"title"`
+	Platform      string  `json:"platform"`
+	Region        string  `json:"region"`
+	CoverURL      *string `json:"coverUrl,omitempty"`
+	MinPriceCents *int64  `json:"minPriceCents"`
+}
+
+// ProductDetail describes a product and the seller offers available for display.
+type ProductDetail struct {
+	Product
+	Description string  `json:"description"`
+	Offers      []Offer `json:"offers"`
+}
+
+// Offer identifies a seller's listing and its current price and stock status.
+type Offer struct {
+	ID         int64  `json:"id"`
+	SellerID   int64  `json:"sellerId"`
+	SellerName string `json:"sellerName"`
+	PriceCents int64  `json:"priceCents"`
+	Available  bool   `json:"available"`
+}
+
+const offerAvailable = `offer.active AND EXISTS (
+	SELECT 1 FROM digital_keys AS key
+	WHERE key.offer_id = offer.id AND key.issued_at IS NULL
+)`
+
+const productSummaries = `
+	SELECT product.id, product.slug, product.title, product.platform,
+		product.region, product.cover_url, prices.min_price_cents
+	FROM products AS product
+	LEFT JOIN LATERAL (
+		SELECT MIN(offer.price_cents) AS min_price_cents
+		FROM offers AS offer
+		WHERE offer.product_id = product.id AND ` + offerAvailable + `
+	) AS prices ON TRUE
+`
+
+// ListProducts reads summaries whose title contains query, in ascending ID order.
+// It uses ctx to bound the query and returns an empty slice for an empty catalog.
+func ListProducts(ctx context.Context, database *sql.DB, query string) ([]Product, error) {
+	// PostgreSQL text cannot contain NUL, so this query cannot match any title.
+	if strings.ContainsRune(query, '\x00') {
+		return []Product{}, nil
+	}
+
+	return readProducts(ctx, database, productSummaries+`
+		WHERE $1 = '' OR strpos(lower(product.title), lower($1)) > 0
+		ORDER BY product.id
+	`, strings.TrimSpace(query))
+}
+
+// ListBestsellers reads summaries in the configured homepage order within ctx.
+func ListBestsellers(ctx context.Context, database *sql.DB) ([]Product, error) {
+	return readProducts(ctx, database, productSummaries+`
+		JOIN featured_products AS featured ON featured.product_id = product.id
+		ORDER BY featured.position
+	`)
+}
+
+// GetProduct reads a product by slug and its offers from one database snapshot.
+// It returns sql.ErrNoRows when the slug does not exist.
+func GetProduct(ctx context.Context, database *sql.DB, slug string) (ProductDetail, error) {
+	// PostgreSQL text cannot contain NUL, so this slug cannot exist.
+	if strings.ContainsRune(slug, '\x00') {
+		return ProductDetail{}, sql.ErrNoRows
+	}
+
+	// Keep the card and stock data consistent if offers change during the read.
+	transaction, err := database.BeginTx(ctx, &sql.TxOptions{
+		Isolation: sql.LevelRepeatableRead,
+		ReadOnly:  true,
+	})
+	if err != nil {
+		return ProductDetail{}, err
+	}
+	defer transaction.Rollback()
+
+	// Resolve the slug before reading the seller offers.
+	var product ProductDetail
+	err = transaction.QueryRowContext(ctx, `
+		SELECT id, slug, title, platform, region, cover_url, description
+		FROM products
+		WHERE slug = $1
+	`, slug).Scan(&product.ID, &product.Slug, &product.Title, &product.Platform,
+		&product.Region, &product.CoverURL, &product.Description)
+	if err != nil {
+		return ProductDetail{}, err
+	}
+	product.Offers, err = readOffers(ctx, transaction, product.ID)
+	if err != nil {
+		return ProductDetail{}, err
+	}
+
+	// Pick the least expensive available offer from the price-ordered results.
+	for _, offer := range product.Offers {
+		if offer.Available {
+			product.MinPriceCents = &offer.PriceCents
+			break
+		}
+	}
+	if err := transaction.Commit(); err != nil {
+		return ProductDetail{}, err
+	}
+	return product, nil
+}
+
+// readProducts executes a summary query with its arguments and returns a JSON-ready list.
+func readProducts(ctx context.Context, database *sql.DB, statement string, args ...any) ([]Product, error) {
+	rows, err := database.QueryContext(ctx, statement, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	products := make([]Product, 0)
+	for rows.Next() {
+		var product Product
+		if err := rows.Scan(&product.ID, &product.Slug, &product.Title, &product.Platform,
+			&product.Region, &product.CoverURL, &product.MinPriceCents); err != nil {
+			return nil, err
+		}
+		products = append(products, product)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return products, nil
+}
+
+// readOffers lists the sellers for productID in ascending price and ID order.
+func readOffers(ctx context.Context, transaction *sql.Tx, productID int64) ([]Offer, error) {
+	rows, err := transaction.QueryContext(ctx, `
+		SELECT offer.id, seller.id, seller.name, offer.price_cents, `+offerAvailable+`
+		FROM offers AS offer
+		JOIN sellers AS seller ON seller.id = offer.seller_id
+		WHERE offer.product_id = $1
+		ORDER BY offer.price_cents, offer.id
+	`, productID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	offers := make([]Offer, 0)
+	for rows.Next() {
+		var offer Offer
+		if err := rows.Scan(&offer.ID, &offer.SellerID, &offer.SellerName, &offer.PriceCents, &offer.Available); err != nil {
+			return nil, err
+		}
+		offers = append(offers, offer)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return offers, nil
+}

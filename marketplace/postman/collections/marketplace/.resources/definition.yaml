@@ -1,0 +1,4 @@
+$kind: collection
+name: Eneba Marketplace Demo
+variables:
+  baseUrl: 'http://127.0.0.1:8081'

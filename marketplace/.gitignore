@@ -1,0 +1,26 @@
+.env
+.env.*
+!.env.example
+
+# Local database exports and test diagnostics.
+dumps/
+diagnostics/
+*.dump
+*.pgdump
+*.backup
+*.sql.gz
+dump.sql
+*.dump.sql
+*.log
+*.har
+__pycache__/
+*.py[cod]
+allure-report/
+allure-results/
+playwright-report/
+test-results/
+test-diagnostics/
+test-diagnostics.zip
+
+node_modules/
+dist/

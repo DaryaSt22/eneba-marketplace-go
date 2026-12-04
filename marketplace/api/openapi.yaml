@@ -1,0 +1,538 @@
+openapi: 3.1.0
+info:
+  title: Eneba Marketplace Demo
+  version: 0.1.0
+  description: HTTP contract for the marketplace MVP catalog and simulated purchases.
+servers:
+  - url: 'http://127.0.0.1:{port}'
+    description: Local Docker Compose
+    variables:
+      port:
+        default: '8081'
+        description: Published host port selected by MARKETPLACE_HOST_PORT. Read it with docker compose port app 8080.
+paths:
+  /healthz:
+    get:
+      operationId: checkStartup
+      summary: Check that the application completed initialization
+      responses:
+        '200':
+          description: The application started and applied its database migrations.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status:
+                    const: ok
+  /api/v1/products:
+    get:
+      operationId: listProducts
+      summary: List products and search by title
+      description: Returns matching products in ascending ID order.
+      parameters:
+        - name: q
+          in: query
+          description: >-
+            Case-insensitive literal title substring. Surrounding whitespace
+            is trimmed. An omitted or blank value returns all products.
+            A substring containing a NUL character has no matches.
+          schema:
+            type: string
+          example: CRYSTAL
+      responses:
+        '200':
+          description: Matching product summaries. No matches return an empty list.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProductList'
+              examples:
+                match:
+                  value:
+                    items:
+                      - { id: 1, slug: crystal-harbor, title: Crystal Harbor, platform: Steam, region: EU, minPriceCents: 899 }
+                    total: 1
+                empty:
+                  value: { items: [], total: 0 }
+        '503':
+          $ref: '#/components/responses/CatalogUnavailable'
+  /api/v1/products/{slug}:
+    get:
+      operationId: getProduct
+      summary: Get a product and its seller offers
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          description: Product slug. A value containing a NUL character is treated as unknown.
+          schema:
+            type: string
+          example: crystal-harbor
+      responses:
+        '200':
+          description: A product and its offers, including offers that are out of stock.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProductDetail'
+              example:
+                id: 1
+                slug: crystal-harbor
+                title: Crystal Harbor
+                description: A fictional puzzle game.
+                platform: Steam
+                region: EU
+                minPriceCents: 899
+                offers:
+                  - { id: 11, sellerId: 1, sellerName: Harbor Games, priceCents: 899, available: true }
+                  - { id: 12, sellerId: 2, sellerName: North Shore Keys, priceCents: 1099, available: true }
+        '404':
+          description: No product has the requested slug.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [code, message]
+                properties:
+                  code:
+                    const: product_not_found
+                  message:
+                    type: string
+              example: { code: product_not_found, message: Product not found. }
+        '503':
+          $ref: '#/components/responses/CatalogUnavailable'
+  /api/v1/home/bestsellers:
+    get:
+      operationId: listBestsellers
+      summary: Get the home page bestseller selection
+      description: Reads the selected products and their display order from PostgreSQL.
+      responses:
+        '200':
+          description: Product summaries in the configured display order. An unconfigured selection returns an empty list.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProductList'
+              example:
+                items:
+                  - { id: 2, slug: lunar-circuit, title: Lunar Circuit, platform: GOG, region: NA, minPriceCents: null }
+                  - { id: 1, slug: crystal-harbor, title: Crystal Harbor, platform: Steam, region: EU, minPriceCents: 899 }
+                total: 2
+        '503':
+          $ref: '#/components/responses/CatalogUnavailable'
+  /api/v1/auth/register:
+    post:
+      operationId: register
+      summary: Create an account and start a session
+      requestBody:
+        $ref: '#/components/requestBodies/Credentials'
+      responses:
+        '201':
+          $ref: '#/components/responses/SignedIn'
+        '400':
+          $ref: '#/components/responses/InvalidPurchaseRequest'
+        '403':
+          $ref: '#/components/responses/ForbiddenOrigin'
+        '409':
+          description: The email address is already registered.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiError' }
+              example: { code: account_exists, message: An account already exists for that email. }
+        '429':
+          $ref: '#/components/responses/AuthRateLimited'
+        '503':
+          $ref: '#/components/responses/PurchaseUnavailable'
+  /api/v1/auth/login:
+    post:
+      operationId: login
+      summary: Start a session with an existing account
+      requestBody:
+        $ref: '#/components/requestBodies/Credentials'
+      responses:
+        '200':
+          $ref: '#/components/responses/SignedIn'
+        '400':
+          $ref: '#/components/responses/InvalidPurchaseRequest'
+        '403':
+          $ref: '#/components/responses/ForbiddenOrigin'
+        '401':
+          description: The supplied credentials are incorrect.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiError' }
+              example: { code: invalid_credentials, message: Email or password is incorrect. }
+        '429':
+          $ref: '#/components/responses/AuthRateLimited'
+        '503':
+          $ref: '#/components/responses/PurchaseUnavailable'
+  /api/v1/auth/logout:
+    post:
+      operationId: logout
+      summary: Invalidate the current session and expire its cookie
+      responses:
+        '204':
+          description: The session was cleared or was already absent.
+        '403':
+          $ref: '#/components/responses/ForbiddenOrigin'
+        '503':
+          $ref: '#/components/responses/PurchaseUnavailable'
+  /api/v1/auth/me:
+    get:
+      operationId: currentUser
+      summary: Read the current signed-in account
+      security: [{ SessionCookie: [] }]
+      responses:
+        '200':
+          description: Current account with Cache-Control set to no-store.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Account' }
+        '401':
+          $ref: '#/components/responses/SignInRequired'
+        '503':
+          $ref: '#/components/responses/PurchaseUnavailable'
+  /api/v1/cart/quote:
+    post:
+      operationId: quoteCart
+      summary: Calculate current prices and stock for the selected offers
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [items]
+              properties:
+                items:
+                  type: array
+                  maxItems: 30
+                  items: { $ref: '#/components/schemas/CartSelection' }
+      responses:
+        '200':
+          description: Prices and availability for each requested offer. The total includes available offers only.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, totalCents, currency]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/CartQuoteLine' }
+                  totalCents: { type: integer, minimum: 0 }
+                  currency: { const: EUR }
+        '400':
+          $ref: '#/components/responses/InvalidPurchaseRequest'
+        '403':
+          $ref: '#/components/responses/ForbiddenOrigin'
+        '503':
+          $ref: '#/components/responses/PurchaseUnavailable'
+  /api/v1/checkout:
+    post:
+      operationId: confirmPurchase
+      summary: Simulate payment and issue one key per selected offer
+      security: [{ SessionCookie: [] }]
+      parameters:
+        - in: header
+          name: Idempotency-Key
+          required: true
+          description: Client-generated UUID reused with the same request after an uncertain result.
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [items, payment]
+              properties:
+                payment: { enum: [success, declined] }
+                items:
+                  type: array
+                  minItems: 1
+                  maxItems: 30
+                  items:
+                    allOf:
+                      - $ref: '#/components/schemas/CartSelection'
+                      - type: object
+                        required: [priceCents]
+                        properties:
+                          priceCents: { type: integer, minimum: 0 }
+      responses:
+        '201':
+          $ref: '#/components/responses/OrderReference'
+        '200':
+          $ref: '#/components/responses/OrderReference'
+        '400':
+          $ref: '#/components/responses/InvalidPurchaseRequest'
+        '401':
+          $ref: '#/components/responses/SignInRequired'
+        '403':
+          $ref: '#/components/responses/ForbiddenOrigin'
+        '409':
+          description: A price changed, an offer became unavailable, or this key was used with different purchase data.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiError' }
+              example: { code: price_changed, message: An offer price changed. Review your cart and try again. }
+        '422':
+          description: The simulated payment was declined and no order or key was issued.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiError' }
+              example: { code: payment_declined, message: The simulated payment was declined. }
+        '503':
+          $ref: '#/components/responses/PurchaseUnavailable'
+  /api/v1/orders:
+    get:
+      operationId: listOrders
+      summary: List the current account's orders
+      security: [{ SessionCookie: [] }]
+      responses:
+        '200':
+          description: Order summaries from newest to oldest, with Cache-Control set to no-store.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/OrderSummary' }
+        '401':
+          $ref: '#/components/responses/SignInRequired'
+        '503':
+          $ref: '#/components/responses/PurchaseUnavailable'
+  /api/v1/orders/{id}:
+    get:
+      operationId: getOrder
+      summary: Read a purchased order and its keys
+      security: [{ SessionCookie: [] }]
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: integer, format: int64, minimum: 1 }
+      responses:
+        '200':
+          description: Purchased items and issued keys with Cache-Control set to no-store.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/OrderSummary'
+                  - type: object
+                    required: [items]
+                    properties:
+                      items:
+                        type: array
+                        items: { $ref: '#/components/schemas/OrderLine' }
+        '401':
+          $ref: '#/components/responses/SignInRequired'
+        '404':
+          description: The order is absent from the current account.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiError' }
+              example: { code: order_not_found, message: Order not found. }
+        '503':
+          $ref: '#/components/responses/PurchaseUnavailable'
+components:
+  securitySchemes:
+    SessionCookie:
+      type: apiKey
+      in: cookie
+      name: marketplace_session
+  requestBodies:
+    Credentials:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [email, password]
+            properties:
+              email: { type: string, format: email, maxLength: 254 }
+              password: { type: string, minLength: 8, maxLength: 128, format: password }
+  responses:
+    CatalogUnavailable:
+      description: The application could not read catalog data from PostgreSQL.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [code, message]
+            properties:
+              code:
+                const: catalog_unavailable
+              message:
+                type: string
+    InvalidPurchaseRequest:
+      description: Invalid JSON, credentials, cart selection, or idempotency key.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ApiError' }
+          example: { code: invalid_request, message: Check the supplied information. }
+    ForbiddenOrigin:
+      description: The browser request came from another origin.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ApiError' }
+          example: { code: forbidden_origin, message: Request origin is not allowed. }
+    AuthRateLimited:
+      description: Too many authentication attempts.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ApiError' }
+          example: { code: rate_limited, message: Try again in a minute. }
+    PurchaseUnavailable:
+      description: Account or purchase data is temporarily unavailable.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ApiError' }
+          example: { code: purchase_unavailable, message: Please try again shortly. }
+    SignInRequired:
+      description: A valid marketplace session is required.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ApiError' }
+          example: { code: sign_in_required, message: Sign in to continue. }
+    SignedIn:
+      description: The signed-in account and its HttpOnly session cookie.
+      headers:
+        Set-Cookie:
+          schema: { type: string }
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Account' }
+    OrderReference:
+      description: The ID of the new order or of the matching prior order.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [orderId]
+            properties:
+              orderId: { type: integer, format: int64, minimum: 1 }
+  schemas:
+    ApiError:
+      type: object
+      required: [code, message]
+      properties:
+        code: { type: string }
+        message: { type: string }
+    Account:
+      type: object
+      required: [id, email]
+      properties:
+        id: { type: integer, format: int64, minimum: 1 }
+        email: { type: string, format: email }
+    CartSelection:
+      type: object
+      required: [offerId, quantity]
+      properties:
+        offerId: { type: integer, format: int64, minimum: 1 }
+        quantity: { const: 1 }
+    CartQuoteLine:
+      allOf:
+        - $ref: '#/components/schemas/CartSelection'
+        - type: object
+          required: [productSlug, title, platform, region, sellerName, priceCents, available]
+          properties:
+            productSlug: { type: string }
+            title: { type: string }
+            platform: { type: string }
+            region: { type: string }
+            sellerName: { type: string }
+            priceCents: { type: [integer, 'null'], minimum: 0 }
+            available: { type: boolean }
+    OrderSummary:
+      type: object
+      required: [id, totalCents, currency, createdAt]
+      properties:
+        id: { type: integer, format: int64, minimum: 1 }
+        totalCents: { type: integer, minimum: 0 }
+        currency: { const: EUR }
+        createdAt: { type: string, format: date-time }
+    OrderLine:
+      allOf:
+        - $ref: '#/components/schemas/CartSelection'
+        - type: object
+          required: [title, platform, region, sellerName, priceCents, key]
+          properties:
+            title: { type: string }
+            platform: { type: string }
+            region: { type: string }
+            sellerName: { type: string }
+            priceCents: { type: integer, minimum: 0 }
+            key: { type: string, description: Issued demo key visible only to the buyer. }
+    ProductList:
+      type: object
+      required: [items, total]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ProductSummary'
+        total:
+          type: integer
+          minimum: 0
+          description: Number of products in items.
+    ProductSummary:
+      type: object
+      required: [id, slug, title, platform, region, minPriceCents]
+      properties:
+        id:
+          type: integer
+          format: int64
+        slug:
+          type: string
+        title:
+          type: string
+        platform:
+          type: string
+        region:
+          type: string
+        coverUrl:
+          type: string
+          description: Relative path to the product cover when supplied.
+        minPriceCents:
+          type: [integer, 'null']
+          minimum: 0
+          description: Lowest available offer price in euro cents. Null indicates that the product is out of stock.
+    ProductDetail:
+      allOf:
+        - $ref: '#/components/schemas/ProductSummary'
+        - type: object
+          required: [description, offers]
+          properties:
+            description:
+              type: string
+            offers:
+              type: array
+              items:
+                $ref: '#/components/schemas/ProductOffer'
+    ProductOffer:
+      type: object
+      required: [id, sellerId, sellerName, priceCents, available]
+      properties:
+        id:
+          type: integer
+          format: int64
+          description: Offer ID used when selecting the offer for the cart.
+        sellerId:
+          type: integer
+          format: int64
+        sellerName:
+          type: string
+        priceCents:
+          type: integer
+          minimum: 0
+          description: Price in euro cents.
+        available:
+          type: boolean
+          description: Whether the offer is active and has at least one key in stock.

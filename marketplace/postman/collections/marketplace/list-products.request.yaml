@@ -1,0 +1,18 @@
+$kind: http-request
+name: List local catalog products
+method: GET
+url: '{{baseUrl}}/api/v1/products'
+order: 1000
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |
+      // D1-01 verifies the control product after the local fixture is loaded.
+      pm.test("The catalog returns JSON with the control product", () => {
+        pm.response.to.have.status(200);
+        const catalog = pm.response.json();
+        pm.expect(catalog.items).to.be.an("array");
+        pm.expect(catalog.total).to.equal(catalog.items.length);
+        const product = catalog.items.find((item) => item.slug === "crystal-harbor");
+        pm.expect(product).to.include({ title: "Crystal Harbor", platform: "Steam", region: "EU" });
+      });

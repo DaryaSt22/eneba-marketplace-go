@@ -1,0 +1,38 @@
+name: Marketplace verification
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Verify the marketplace in Docker
+        working-directory: marketplace
+        shell: pwsh
+        env:
+          MARKETPLACE_REPORT_DIRECTORY: ${{ runner.temp }}/marketplace-verification
+        run: ./tests/verify.ps1
+
+      - name: Upload Allure report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: allure-report
+          path: ${{ runner.temp }}/marketplace-verification/allure-report
+          if-no-files-found: warn
+
+      - name: Upload sanitized test diagnostics
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-diagnostics
+          path: ${{ runner.temp }}/marketplace-verification/test-diagnostics.zip
+          if-no-files-found: error

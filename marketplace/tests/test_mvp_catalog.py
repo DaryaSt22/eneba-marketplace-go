@@ -1,0 +1,191 @@
+"""Verify the MVP catalog through the Go API backed by isolated PostgreSQL."""
+
+import unittest
+
+from catalog_reporting import catalog_behavior
+from fixtures.catalog_mvp import CatalogFixture, CatalogResponse
+
+
+class CatalogAssertions(unittest.TestCase):
+    """Check the JSON response convention shared by D1-02 and D1-03."""
+
+    def json_body(self, response: CatalogResponse, status: int) -> dict:
+        """Require the expected status and an object body from the API."""
+        self.assertEqual(response.status, status)
+        self.assertEqual(response.media_type, "application/json")
+        self.assertIsInstance(response.body, dict)
+        return response.body
+
+
+class CatalogSearchTests(CatalogAssertions):
+    """Verify catalog listing and search for D1-02, plus the unknown-slug contract."""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        """Start a clean database and insert independent search fixtures."""
+        fixture = CatalogFixture()
+        cls.addClassCleanup(fixture.close)
+        cls.catalog = fixture.start()
+        fixture.load_search_products()
+
+    @catalog_behavior("Catalog", "Browse products")
+    def test_catalog_lists_all_products(self) -> None:
+        """Verify D1-02 by reading both stored product summaries with no search."""
+        # Open the catalog with the two known products in the fixture.
+        catalog = self.json_body(self.catalog.list_products(), 200)
+
+        # Check the count, order, and published fields of each product.
+        self.assertEqual(catalog["total"], 2)
+        cards = [
+            (item["slug"], item["title"], item["platform"], item["region"])
+            for item in catalog["items"]
+        ]
+        self.assertEqual(cards, [
+            ("crystal-harbor", "Crystal Harbor", "Steam", "EU"),
+            ("lunar-circuit", "Lunar Circuit", "GOG", "NA"),
+        ])
+
+    @catalog_behavior("Catalog", "Search products")
+    def test_search_matches_title_substring_regardless_of_case(self) -> None:
+        """Verify D1-02 by filtering two products with an uppercase title fragment."""
+        # Search for an uppercase fragment that starts inside Crystal Harbor.
+        catalog = self.json_body(self.catalog.search_products("  YSTAL HAR  "), 200)
+
+        # Only the matching product should be returned and counted.
+        self.assertEqual([item["slug"] for item in catalog["items"]], ["crystal-harbor"])
+        self.assertEqual(catalog["total"], 1)
+
+    @catalog_behavior("Catalog", "Search products")
+    def test_search_without_matches_returns_empty_catalog(self) -> None:
+        """Verify D1-02 by checking that an unmatched query returns an empty list."""
+        # Search for a phrase that appears in neither title.
+        catalog = self.json_body(self.catalog.search_products("No Such Game"), 200)
+
+        # The API should return an empty array and a zero count.
+        self.assertEqual(catalog["items"], [])
+        self.assertEqual(catalog["total"], 0)
+
+    @catalog_behavior("Catalog", "Search products")
+    def test_search_treats_wildcards_as_literal_title_characters(self) -> None:
+        """Verify D1-02 by searching literally for characters absent from both titles."""
+        for character in ("%", "_"):
+            with self.subTest(character=character):
+                # Search for a literal character that SQL patterns interpret specially.
+                catalog = self.json_body(self.catalog.search_products(character), 200)
+
+                # Neither title contains the character.
+                self.assertEqual(catalog["items"], [])
+                self.assertEqual(catalog["total"], 0)
+
+    @catalog_behavior("Catalog", "Search products")
+    def test_search_with_null_byte_returns_empty_catalog(self) -> None:
+        """Verify D1-02 by treating a title substring containing NUL as unmatched."""
+        # Insert a NUL in an otherwise matching product title.
+        catalog = self.json_body(self.catalog.search_products("Crystal\x00 Harbor"), 200)
+
+        # Keep the normal empty-result shape for a title that cannot match.
+        self.assertEqual(catalog, {"items": [], "total": 0})
+
+    @catalog_behavior("Product details", "Missing products")
+    def test_unknown_slug_returns_product_not_found(self) -> None:
+        """Verify the EN-04 product API contract for a missing product slug."""
+        # Request a slug that is absent from the fixture database.
+        body = self.json_body(self.catalog.get_product("unknown-game"), 404)
+
+        # Require the public error code and a readable message.
+        self.assertEqual(body["code"], "product_not_found")
+        self.assertIsInstance(body["message"], str)
+        self.assertTrue(body["message"].strip())
+
+    @catalog_behavior("Product details", "Missing products")
+    def test_slug_with_null_byte_returns_product_not_found(self) -> None:
+        """Verify the EN-04 missing-product response for a slug containing NUL."""
+        # Insert a NUL in the slug of an existing product.
+        body = self.json_body(self.catalog.get_product("crystal-\x00harbor"), 404)
+
+        # A slug that cannot exist still uses the public not-found code.
+        self.assertEqual(body["code"], "product_not_found")
+
+
+class DemoCatalogTests(CatalogAssertions):
+    """Verify D1-02 bestsellers, D1-03 offers, and the Stage 2 demo seed."""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        """Start a new database and record whether the initial demo seed completes."""
+        cls.fixture = CatalogFixture()
+        cls.addClassCleanup(cls.fixture.close)
+        cls.catalog = cls.fixture.start()
+        cls.seed_error = cls.fixture.seed_demo()
+
+    @catalog_behavior("Product details", "Seller offers")
+    def test_product_returns_two_distinct_seller_offers(self) -> None:
+        """Verify D1-03 by checking separate offers, prices, and stock flags."""
+        # Open the two-seller demo product using its stable slug.
+        product = self.json_body(self.catalog.get_product("crystal-harbor"), 200)
+
+        # Check that the selected product and both offers can be distinguished.
+        self.assertEqual(product["slug"], "crystal-harbor")
+        self.assertEqual(product["title"], "Crystal Harbor")
+        offers = product["offers"]
+        self.assertEqual(len(offers), 2)
+        self.assertEqual(len({offer["id"] for offer in offers}), 2)
+        self.assertEqual(len({offer["sellerId"] for offer in offers}), 2)
+        self.assertEqual(
+            {offer["sellerName"]: offer["priceCents"] for offer in offers},
+            {"Harbor Games": 899, "North Shore Keys": 1099},
+        )
+        for offer in offers:
+            self.assertIs(type(offer["priceCents"]), int)
+            self.assertIs(offer["available"], True)
+        self.assertEqual(product["minPriceCents"], 899)
+
+    @catalog_behavior("Catalog", "Bestsellers")
+    def test_bestsellers_return_cards_in_database_order(self) -> None:
+        """Verify D1-02 by comparing the homepage cards with the stored selection."""
+        # Load the homepage selection and its configured order.
+        selection = self.json_body(self.catalog.list_bestsellers(), 200)
+        expected_cards = self.fixture.bestseller_cards()
+        self.assertGreaterEqual(len(expected_cards), 2)
+
+        # Change the stored order and fetch the selection again without restarting Go.
+        with self.fixture.move_first_bestseller_to_end():
+            reordered = self.json_body(self.catalog.list_bestsellers(), 200)
+
+        # Both sets of cards should match the contents and order read from PostgreSQL.
+        for result, expected in (
+            (selection, expected_cards), (reordered, expected_cards[1:] + expected_cards[:1])
+        ):
+            self.assertEqual(result["total"], len(expected))
+            self.assertEqual(len(result["items"]), len(expected))
+            for item, card in zip(result["items"], expected):
+                self.assertEqual({field: item[field] for field in card}, card)
+
+    @catalog_behavior("Product details", "Seller offers")
+    def test_out_of_stock_offer_remains_visible_without_a_starting_price(self) -> None:
+        """Verify D1-03 by reading a product whose seller has no available keys."""
+        # Open the demo product with an offer and no stock.
+        product = self.json_body(self.catalog.get_product("lunar-circuit"), 200)
+
+        # Keep the offer visible and leave the starting price unset.
+        self.assertEqual(product["slug"], "lunar-circuit")
+        self.assertEqual(len(product["offers"]), 1)
+        self.assertIs(product["offers"][0]["available"], False)
+        self.assertIsNone(product["minPriceCents"])
+
+    @catalog_behavior("Demo data", "Seed demo data")
+    def test_repeating_demo_seed_preserves_existing_rows(self) -> None:
+        """Verify Stage 2 seed idempotency by comparing before and after snapshots."""
+        # Account for an already issued key when capturing the seeded database.
+        self.assertIsNone(self.seed_error, self.seed_error)
+        self.fixture.issue_first_demo_key()
+        before = self.fixture.seed_snapshot()
+        for entity, rows in before.items():
+            self.assertTrue(rows, f"The first demo seed created no {entity}.")
+
+        # Run the same command against the populated database.
+        repeat_error = self.fixture.seed_demo()
+        self.assertIsNone(repeat_error, repeat_error)
+
+        # IDs, selection positions, and demo key data should stay stable.
+        self.assertEqual(self.fixture.seed_snapshot(), before)
