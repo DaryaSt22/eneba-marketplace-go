@@ -162,10 +162,7 @@ func (service *Service) Logout(ctx context.Context, token string) error {
 
 // createSession creates a token inside registration's account transaction.
 func createSession(ctx context.Context, transaction *sql.Tx, userID int64) (string, error) {
-	token, digest, err := NewSessionToken()
-	if err != nil {
-		return "", err
-	}
+	token, digest := NewSessionToken()
 	if _, err := transaction.ExecContext(ctx, `
 		INSERT INTO sessions (token_hash, user_id, expires_at)
 		VALUES ($1, $2, $3)

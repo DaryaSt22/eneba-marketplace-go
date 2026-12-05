@@ -133,14 +133,8 @@ func TestPasswordHashCountsUnicodeCharactersForMaximum(t *testing.T) {
 // TestNewSessionTokenStoresOnlyDigest verifies P-05 token storage.
 func TestNewSessionTokenStoresOnlyDigest(t *testing.T) {
 	// Create two independent browser session values.
-	firstToken, firstDigest, err := NewSessionToken()
-	if err != nil {
-		t.Fatalf("first NewSessionToken returned %v", err)
-	}
-	secondToken, secondDigest, err := NewSessionToken()
-	if err != nil {
-		t.Fatalf("second NewSessionToken returned %v", err)
-	}
+	firstToken, firstDigest := NewSessionToken()
+	secondToken, secondDigest := NewSessionToken()
 
 	// Tokens must be unpredictable, and database digests must not expose them.
 	if firstToken == secondToken || bytes.Equal(firstDigest, secondDigest) {
