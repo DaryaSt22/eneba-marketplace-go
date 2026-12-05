@@ -88,7 +88,7 @@ func GetProduct(ctx context.Context, database *sql.DB, slug string) (ProductDeta
 	if err != nil {
 		return ProductDetail{}, err
 	}
-	defer transaction.Rollback()
+	defer func() { _ = transaction.Rollback() }()
 
 	// Resolve the slug before reading the seller offers.
 	var product ProductDetail
@@ -125,7 +125,7 @@ func readProducts(ctx context.Context, database *sql.DB, statement string, args 
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 
 	products := make([]Product, 0)
 	for rows.Next() {
@@ -154,7 +154,7 @@ func readOffers(ctx context.Context, transaction *sql.Tx, productID int64) ([]Of
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 
 	offers := make([]Offer, 0)
 	for rows.Next() {

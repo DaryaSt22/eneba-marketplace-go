@@ -58,7 +58,7 @@ func checkHealth(port string) error {
 	if err != nil {
 		return err
 	}
-	defer response.Body.Close()
+	defer func() { _ = response.Body.Close() }()
 	if response.StatusCode != http.StatusOK {
 		return fmt.Errorf("startup check returned HTTP %d", response.StatusCode)
 	}
@@ -75,7 +75,7 @@ func run(port string) error {
 	if err != nil {
 		return err
 	}
-	defer database.Close()
+	defer func() { _ = database.Close() }()
 
 	// Serve the frontend bundle and the API from the same origin.
 	server := &http.Server{
@@ -98,7 +98,7 @@ func runSeedDemo() error {
 	if err != nil {
 		return err
 	}
-	defer database.Close()
+	defer func() { _ = database.Close() }()
 	return catalog.SeedDemo(ctx, database)
 }
 
@@ -118,11 +118,11 @@ func openDatabase(ctx context.Context) (*sql.DB, error) {
 	database := stdlib.OpenDB(*config)
 	database.SetMaxOpenConns(5)
 	if err := database.PingContext(ctx); err != nil {
-		database.Close()
+		_ = database.Close()
 		return nil, fmt.Errorf("connect to PostgreSQL: %w", err)
 	}
 	if err := migrations.Apply(ctx, database); err != nil {
-		database.Close()
+		_ = database.Close()
 		return nil, fmt.Errorf("apply database migrations: %w", err)
 	}
 	return database, nil

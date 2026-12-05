@@ -47,7 +47,7 @@ func TestLogoutExpiresSecureCookie(t *testing.T) {
 
 	// Logout remains safe for an absent session and expires the HTTPS cookie.
 	result := response.Result()
-	defer result.Body.Close()
+	t.Cleanup(func() { _ = result.Body.Close() })
 	if result.StatusCode != http.StatusNoContent {
 		t.Fatalf("logout status = %d, want 204", result.StatusCode)
 	}
