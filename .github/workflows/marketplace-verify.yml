@@ -29,8 +29,20 @@ jobs:
       - name: Lint Go and TypeScript in Docker
         run: sh marketplace/tests/lint.sh
 
+  checkstyle:
+    needs: build
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check Go and TypeScript style in Docker
+        run: sh marketplace/tests/checkstyle.sh
+
   verify:
-    needs: lint
+    needs: [lint, checkstyle]
     runs-on: ubuntu-24.04
     steps:
       - name: Check out source
