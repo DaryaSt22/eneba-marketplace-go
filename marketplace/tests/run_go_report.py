@@ -203,11 +203,16 @@ def main() -> int:
         return 2
 
     report = GoReport(Path(results_value))
+    docker_args = ["docker", "run", "--rm"]
+    test_args = ["go", "test", "-json", "-count=1"]
+    coverage_directory = os.environ.get("MARKETPLACE_COVERAGE_DIRECTORY")
+    if coverage_directory:
+        docker_args.extend(["--volume", f"{coverage_directory}:/run-coverage"])
+        test_args.extend([
+            "-covermode=atomic", "-coverpkg=./...", "-coverprofile=/run-coverage/go-unit.out",
+        ])
     process = subprocess.Popen(
-        [
-            "docker", "run", "--rm", sys.argv[1], "go", "test",
-            "-json", "-count=1", "./...",
-        ],
+        [*docker_args, sys.argv[1], *test_args, "./..."],
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
         text=True,

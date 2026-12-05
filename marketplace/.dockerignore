@@ -5,6 +5,8 @@
 **/dist
 **/dumps
 **/diagnostics
+**/coverage-input
+**/coverage-report
 **/*.dump
 **/*.pgdump
 **/*.backup

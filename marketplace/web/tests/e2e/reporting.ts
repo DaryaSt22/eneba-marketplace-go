@@ -1,6 +1,7 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { test as base, type Page, type Request } from "@playwright/test";
+import { collectBrowserCoverage, savePageCoverage } from "./coverage";
 
 const resultsDir = process.env.MARKETPLACE_ALLURE_RESULTS;
 const diagnosticsDir = process.env.MARKETPLACE_TEST_DIAGNOSTICS;
@@ -208,8 +209,10 @@ function createHar(exchanges: ApiExchange[]) {
 export const test = base.extend({
   /** Observes the existing context and saves sanitized evidence before Playwright closes it. */
   context: async ({ context, baseURL }, use, testInfo) => {
+    await collectBrowserCoverage(context);
     if (!resultsDir && !diagnosticsDir) {
       await use(context);
+      await Promise.all(context.pages().map(savePageCoverage));
       return;
     }
 
@@ -277,6 +280,7 @@ export const test = base.extend({
     });
 
     await use(context);
+    await Promise.all(context.pages().map(savePageCoverage));
 
     // Finish response summaries and retain the evidence for the entire test attempt.
     await Promise.all(summaries);

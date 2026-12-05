@@ -5,6 +5,8 @@
 # Local database exports and test diagnostics.
 dumps/
 diagnostics/
+coverage-input/
+coverage-report/
 *.dump
 *.pgdump
 *.backup
