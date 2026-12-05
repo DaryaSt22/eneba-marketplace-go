@@ -53,14 +53,15 @@ export interface OrderDetail extends OrderSummary {
 
 /** A display-safe API failure identified by its stable machine code. */
 export class PurchaseApiError extends Error {
+  readonly status: number;
+  readonly code: string;
+
   /** Stores the HTTP status and API code without retaining request data. */
-  constructor(
-    readonly status: number,
-    readonly code: string,
-    message: string,
-  ) {
+  constructor(status: number, code: string, message: string) {
     super(message);
     this.name = "PurchaseApiError";
+    this.status = status;
+    this.code = code;
   }
 }
 
@@ -173,9 +174,11 @@ async function readResponse<T>(response: Response): Promise<T> {
 /** Raises a stable API failure without retaining private request values. */
 async function throwResponse(response: Response): Promise<never> {
   const fallback = { code: "request_failed", message: "Please try again." };
-  const failure = (await response.json().catch(() => fallback)) as Partial<
-    typeof fallback
-  >;
+  const data: unknown = await response.json().catch(() => null);
+  const failure =
+    data !== null && typeof data === "object"
+      ? (data as Partial<typeof fallback>)
+      : fallback;
   throw new PurchaseApiError(
     response.status,
     typeof failure.code === "string" ? failure.code : fallback.code,

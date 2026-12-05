@@ -1,5 +1,5 @@
 {
   "go.lines": 100,
-  "typescript.lines": 83,
-  "typescript.branches": 75
+  "typescript.lines": 100,
+  "typescript.branches": 100
 }
