@@ -712,6 +712,10 @@ input {
 }
 
 @media (max-width: 35rem) {
+  .header-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
   .brand {
     font-size: 1.125rem;
   }
@@ -721,6 +725,10 @@ input {
   }
 
   .header-nav {
+    grid-column: 1;
+    grid-row: auto;
+    flex-wrap: wrap;
+    overflow: visible;
     font-size: 0.875rem;
   }
 
