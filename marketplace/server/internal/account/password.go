@@ -49,9 +49,8 @@ func HashPassword(password string) (string, error) {
 		return "", errInvalidCredentials
 	}
 	salt := make([]byte, saltSize)
-	if _, err := rand.Read(salt); err != nil {
-		return "", fmt.Errorf("generate password salt: %w", err)
-	}
+	// crypto/rand.Read always fills the buffer on the supported Go toolchain.
+	_, _ = rand.Read(salt)
 	return encodePassword(password, salt), nil
 }
 
@@ -69,13 +68,11 @@ func VerifyPassword(encoded, password string) bool {
 }
 
 // NewSessionToken returns a browser token and the SHA-256 digest stored in PostgreSQL.
-func NewSessionToken() (string, []byte, error) {
+func NewSessionToken() (string, []byte) {
 	random := make([]byte, 32)
-	if _, err := rand.Read(random); err != nil {
-		return "", nil, fmt.Errorf("generate session token: %w", err)
-	}
+	_, _ = rand.Read(random)
 	token := base64.RawURLEncoding.EncodeToString(random)
-	return token, SessionTokenDigest(token), nil
+	return token, SessionTokenDigest(token)
 }
 
 // SessionTokenDigest converts a browser session value to its database representation.

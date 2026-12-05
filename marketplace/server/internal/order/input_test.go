@@ -1,6 +1,7 @@
 package order
 
 import (
+	"context"
 	"errors"
 	"testing"
 )
@@ -30,11 +31,16 @@ func TestPurchaseFingerprintUsesCanonicalOffers(t *testing.T) {
 // TestQuoteRejectsInvalidSelections verifies P-02 by rejecting duplicate offers,
 // unknown quantities and nonpositive IDs before reading PostgreSQL.
 func TestQuoteRejectsInvalidSelections(t *testing.T) {
+	oversizeCart := make([]Selection, maxSelections+1)
+	for index := range oversizeCart {
+		oversizeCart[index] = Selection{OfferID: int64(index + 1), Quantity: 1}
+	}
 	// Set up malformed selections with a distinct scenario for each rule.
 	cases := map[string][]Selection{
 		"duplicate offer": {{OfferID: 2, Quantity: 1}, {OfferID: 2, Quantity: 1}},
 		"quantity two":    {{OfferID: 2, Quantity: 2}},
 		"zero offer id":   {{OfferID: 0, Quantity: 1}},
+		"oversize cart":   oversizeCart,
 	}
 	for name, selections := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -43,5 +49,21 @@ func TestQuoteRejectsInvalidSelections(t *testing.T) {
 				t.Fatalf("validation error = %v, want invalid request", err)
 			}
 		})
+	}
+}
+
+func TestPlaceRejectsInvalidInputBeforeOpeningATransaction(t *testing.T) {
+	ctx := context.Background()
+	tooLarge := make([]PurchaseLine, maxSelections+1)
+	price := int64(899)
+	for _, lines := range [][]PurchaseLine{
+		nil,
+		tooLarge,
+		{{Selection: Selection{OfferID: 7, Quantity: 1}}},
+		{{Selection: Selection{OfferID: 7, Quantity: 2}, PriceCents: &price}},
+	} {
+		if _, _, err := Place(ctx, nil, 9, "test-request", lines, "success"); !errors.Is(err, ErrInvalidRequest) {
+			t.Fatalf("Place returned %v; want invalid request before database access", err)
+		}
 	}
 }
