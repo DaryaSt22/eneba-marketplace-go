@@ -27,7 +27,7 @@ jobs:
         with:
           name: allure-report
           path: ${{ runner.temp }}/marketplace-verification/allure-report
-          if-no-files-found: warn
+          if-no-files-found: error
 
       - name: Upload sanitized test diagnostics
         if: ${{ !cancelled() }}
