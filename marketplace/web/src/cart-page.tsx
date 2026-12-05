@@ -118,13 +118,15 @@ export function CartPage({
           {hasUnavailableOffers && (
             <p>Subtotal includes available offers only.</p>
           )}
-          <a
-            className="button button-primary"
-            href="/checkout"
-            aria-disabled={hasUnavailableOffers}
-          >
-            Checkout
-          </a>
+          {hasUnavailableOffers ? (
+            <button className="button button-primary" type="button" disabled>
+              Checkout
+            </button>
+          ) : (
+            <a className="button button-primary" href="/checkout">
+              Checkout
+            </a>
+          )}
           <a className="button button-primary" href="/store">
             Continue shopping
           </a>
