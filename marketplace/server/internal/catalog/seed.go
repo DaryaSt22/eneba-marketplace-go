@@ -3,8 +3,9 @@ package catalog
 import (
 	"context"
 	"database/sql"
-	_ "embed"
 	"fmt"
+
+	_ "embed"
 )
 
 //go:embed demo.sql

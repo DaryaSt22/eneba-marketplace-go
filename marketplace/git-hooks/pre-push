@@ -10,9 +10,10 @@ while read -r local_ref local_sha remote_ref remote_sha; do
     (
         archive_dir=$(mktemp -d "${TMPDIR:-/tmp}/marketplace-pre-push.XXXXXXXX")
         trap 'rm -rf -- "$archive_dir"' EXIT
-        printf 'Linting %s (%s) in Docker\n' "$local_ref" "$local_sha"
+        printf 'Checking style and lint for %s (%s) in Docker\n' "$local_ref" "$local_sha"
         git archive --format=tar --output="$archive_dir/source.tar" "$local_sha" -- marketplace
         tar -xf "$archive_dir/source.tar" -C "$archive_dir"
+        sh "$archive_dir/marketplace/tests/checkstyle.sh"
         sh "$archive_dir/marketplace/tests/lint.sh"
     ) </dev/null
 done
