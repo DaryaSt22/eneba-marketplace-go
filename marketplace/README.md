@@ -81,9 +81,20 @@ pwsh -NoProfile -File ./tests/verify.ps1
 
 The command builds the application, starts an isolated PostgreSQL volume on a Compose-assigned app port, and loads the demo catalog. It runs the scaffold, Go and cart unit tests, PostgreSQL-backed API and migration tests, and Chromium checks. With the Postman CLI installed, it also validates OpenAPI and runs the saved catalog assertion. Each run removes its temporary containers and volumes.
 
-The [GitHub Actions workflow](../.github/workflows/marketplace-verify.yml) runs `build` on Ubuntu 24.04 for pushes and pull requests. `lint` and `checkstyle` run after `build`, and `verify` starts after both pass. The verification script supplies the temporary Compose settings for the checkout.
+The [GitHub Actions workflow](../.github/workflows/marketplace-verify.yml) runs `build` on Ubuntu 24.04 for pushes and pull requests. `lint` and `checkstyle` run after `build`, and `verify` starts after both pass. `coverage` checks the counters from the successful test run. The verification script supplies the temporary Compose settings for the checkout.
 
 Each local run prints its output directory under `diagnostics/`. Open the Awesome and Dashboard views under `allure-report/`. The `test-diagnostics.zip` archive contains the sanitized console log and HTTP evidence. GitHub Actions saves the two outputs as `allure-report` and `test-diagnostics` artifacts after passing or failing tests.
+
+### Measure coverage
+
+Run the following from `marketplace/` with Docker Compose, PowerShell and Python. Choose new output directories for each run.
+
+```powershell
+pwsh -NoProfile -File ./tests/verify.ps1 -Coverage -ReportDirectory ./diagnostics/coverage-run
+pwsh -NoProfile -File ./tests/coverage.ps1 -InputDirectory ./diagnostics/coverage-run/coverage-input -ReportDirectory ./diagnostics/coverage-report
+```
+
+The Go report combines unit and integration test counters and counts covered source lines. Istanbul combines the TypeScript unit and Chromium snapshots and includes application files the tests never import. The results are checked against the three floors in [thresholds.json](tests/coverage/thresholds.json). A missing or invalid coverage input or a result below any floor fails CI. Open `go.html`, `web/index.html` and `summary.md` in the `coverage-report` artifact or the local report directory. Coverage instrumentation is enabled for the test image.
 
 ### Check style and lint before pushing
 

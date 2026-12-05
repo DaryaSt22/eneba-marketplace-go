@@ -51,11 +51,27 @@ RUN unordered="$(gci list -s standard -s default -s 'prefix(marketplace/)' -s bl
 FROM server-test AS server-build
 RUN CGO_ENABLED=0 go build -trimpath -o /out/marketplace ./cmd/marketplace
 
-FROM scratch
+FROM web-source AS web-coverage-build
+RUN npm run build -- --mode coverage
+
+FROM server-test AS server-coverage-build
+COPY tests/coverage/stop.go cmd/marketplace/coverage_stop.go
+RUN CGO_ENABLED=0 go build -trimpath -cover -covermode=atomic -coverpkg=./... -o /out/marketplace ./cmd/marketplace
+
+FROM server-test AS server-coverage-report
+RUN go install github.com/Helvethink/go-cobertura@5ba91aaf55ec526b69d179bbc6b0c078a9ef514e
+
+FROM scratch AS app-runtime
 WORKDIR /app
-COPY --from=server-build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
-COPY --from=server-build /out/marketplace /app/marketplace
-COPY --from=web-build /src/web/dist /app/web
+COPY --from=go-base /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
 USER 65532:65532
 EXPOSE 8080
 ENTRYPOINT ["/app/marketplace"]
+
+FROM app-runtime AS coverage-app
+COPY --from=server-coverage-build /out/marketplace /app/marketplace
+COPY --from=web-coverage-build /src/web/dist /app/web
+
+FROM app-runtime AS release-app
+COPY --from=server-build /out/marketplace /app/marketplace
+COPY --from=web-build /src/web/dist /app/web

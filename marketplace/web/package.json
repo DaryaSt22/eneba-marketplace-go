@@ -12,6 +12,7 @@
     "style:check": "npm run format:check && eslint --config eslint.style.config.mjs .",
     "typecheck": "tsc --noEmit",
     "test:unit": "node --test tests/unit/*.test.mjs",
+    "test:unit:coverage": "node --import ./tests/coverage/unit-hook.mjs --test tests/unit/*.test.mjs",
     "test:e2e": "playwright test"
   },
   "dependencies": {
@@ -27,6 +28,10 @@
     "allure-js-commons": "3.15.0",
     "allure-playwright": "3.15.0",
     "eslint": "10.16.0",
+    "istanbul-lib-coverage": "3.2.2",
+    "istanbul-lib-instrument": "6.0.3",
+    "istanbul-lib-report": "3.0.1",
+    "istanbul-reports": "3.2.0",
     "prettier": "3.10.2",
     "typescript": "6.0.3",
     "typescript-eslint": "8.74.0",

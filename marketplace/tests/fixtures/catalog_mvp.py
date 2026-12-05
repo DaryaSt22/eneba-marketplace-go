@@ -234,8 +234,11 @@ class CatalogFixture:
 
     def _compose(self, *args: str, input_text: str | None = None, timeout: int = 60) -> str:
         """Run a bounded Compose command scoped to the fixture project."""
+        files = ["-f", "compose.yaml"]
+        if self.environment.get("MARKETPLACE_COVERAGE_DIRECTORY"):
+            files.extend(["-f", "compose.coverage.yaml"])
         return self._docker(
-            "compose", "-f", "compose.yaml", "-p", self.project, *args,
+            "compose", *files, "-p", self.project, *args,
             input_text=input_text, timeout=timeout,
         )
 

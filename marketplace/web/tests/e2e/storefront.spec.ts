@@ -1,5 +1,6 @@
 import { expect } from "@playwright/test";
 import { CatalogPanel } from "./catalog-panel";
+import { savePageCoverage } from "./coverage";
 import { PurchaseFlow } from "./purchase-flow";
 import { storefrontBehavior, test as base } from "./reporting";
 import {
@@ -33,6 +34,7 @@ const test = base.extend<{
         cart: new CartPanel(page),
       });
     } finally {
+      await savePageCoverage(page);
       await page.close();
     }
   },

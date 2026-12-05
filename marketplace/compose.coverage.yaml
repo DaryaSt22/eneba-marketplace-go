@@ -1,0 +1,12 @@
+services:
+  app:
+    build:
+      target: coverage-app
+    # The disposable container must write to the runner-owned bind mount.
+    user: "0:0"
+    environment:
+      GOCOVERDIR: /go-coverage
+    volumes:
+      - type: bind
+        source: ${MARKETPLACE_COVERAGE_DIRECTORY:?Set the coverage output directory}/go-runtime
+        target: /go-coverage

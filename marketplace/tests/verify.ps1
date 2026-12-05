@@ -10,8 +10,14 @@ Returns a failing exit status when a required check or cleanup fails.
 
 .PARAMETER ReportDirectory
 New output directory for the Allure views and the sanitized diagnostics archive.
+
+.PARAMETER Coverage
+Collect Go and TypeScript coverage data alongside the usual test reports.
 #>
-param([string]$ReportDirectory = $env:MARKETPLACE_REPORT_DIRECTORY)
+param(
+    [string]$ReportDirectory = $env:MARKETPLACE_REPORT_DIRECTORY,
+    [switch]$Coverage
+)
 
 $ErrorActionPreference = 'Stop'
 $project = 'eneba-verify-' + [guid]::NewGuid().ToString('N').Substring(0, 12)
@@ -79,7 +85,11 @@ function Invoke-VerificationTool {
 Runs Docker Compose against this verification run's unique project.
 #>
 function Invoke-VerificationCompose {
-    Invoke-VerificationTool 'docker' (@('compose', '-f', 'compose.yaml', '-p', $project) + $args)
+    $files = @('-f', 'compose.yaml')
+    if ($Coverage) {
+        $files += @('-f', 'compose.coverage.yaml')
+    }
+    Invoke-VerificationTool 'docker' (@('compose') + $files + @('-p', $project) + $args)
 }
 
 <#
@@ -115,7 +125,7 @@ function Test-MarketplaceCheck {
 $previousEnvironment = @{}
 $environmentNames = @(
     'MARKETPLACE_DB_PASSWORD', 'MARKETPLACE_HOST_PORT', 'COMPOSE_FILE', 'COMPOSE_PROFILES',
-    'MARKETPLACE_ALLURE_RESULTS', 'MARKETPLACE_TEST_DIAGNOSTICS'
+    'MARKETPLACE_ALLURE_RESULTS', 'MARKETPLACE_TEST_DIAGNOSTICS', 'MARKETPLACE_COVERAGE_DIRECTORY'
 )
 foreach ($name in $environmentNames) {
     $previousEnvironment[$name] = [Environment]::GetEnvironmentVariable($name, 'Process')
@@ -130,6 +140,13 @@ try {
     $env:COMPOSE_PROFILES = $null
     $env:MARKETPLACE_ALLURE_RESULTS = $resultsPath
     $env:MARKETPLACE_TEST_DIAGNOSTICS = $diagnosticsPath
+    $env:MARKETPLACE_COVERAGE_DIRECTORY = $null
+    $coverageArgs = @()
+    if ($Coverage) {
+        $env:MARKETPLACE_COVERAGE_DIRECTORY = Join-Path $reportRoot 'coverage-input'
+        New-Item -ItemType Directory -Path (Join-Path $env:MARKETPLACE_COVERAGE_DIRECTORY 'go-runtime') -Force | Out-Null
+        $coverageArgs = @('--env', 'MARKETPLACE_COVERAGE_DIRECTORY=/run-report/coverage-input')
+    }
 
     # Prepare the pinned reporter before application setup so startup failures can be reported.
     Write-VerificationStatus 'Building browser and report tools'
@@ -172,6 +189,13 @@ try {
     }
 
     Test-MarketplaceCheck 'Cart unit tests' {
+        if ($Coverage) {
+            Invoke-VerificationTool 'docker' (@(
+                'run', '--rm', '--volume', $reportMount,
+                '--env', 'MARKETPLACE_ALLURE_RESULTS=/run-report/allure-results'
+            ) + $coverageArgs + @($reportImage, 'npm', 'run', 'test:unit:coverage'))
+            return
+        }
         $web = (Resolve-Path -LiteralPath 'web').Path
         $nodeBase = Select-String -LiteralPath 'Dockerfile' -Pattern '^FROM\s+(node:[^\s]+)\s+AS\s+web-source$' |
             Select-Object -First 1
@@ -196,9 +220,12 @@ try {
     }
 
     Test-MarketplaceCheck 'Chromium end-to-end tests' {
-        Invoke-VerificationCompose --profile test run -T --rm --no-deps --volume $reportMount `
-            --env MARKETPLACE_ALLURE_RESULTS=/run-report/allure-results `
-            --env MARKETPLACE_TEST_DIAGNOSTICS=/run-report/test-diagnostics browser-test
+        $browserArgs = @(
+            '--profile', 'test', 'run', '-T', '--rm', '--no-deps', '--volume', $reportMount,
+            '--env', 'MARKETPLACE_ALLURE_RESULTS=/run-report/allure-results',
+            '--env', 'MARKETPLACE_TEST_DIAGNOSTICS=/run-report/test-diagnostics'
+        ) + $coverageArgs + @('browser-test')
+        Invoke-VerificationCompose @browserArgs
     }
 
     if (Get-Command postman -ErrorAction SilentlyContinue) {
