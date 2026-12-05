@@ -24,9 +24,13 @@ try {
     $env:MARKETPLACE_COVERAGE_DIRECTORY = $output
     $env:MARKETPLACE_GO_COVERAGE_TARGET = 'go-branch-app'
     $pythonProgram = if ($IsWindows) { 'py' } else { 'python3' }
-    $pythonFlags = if ($IsWindows) { @('-3', '-B') } else { @('-B') }
-    & $pythonProgram @pythonFlags -m unittest discover -s tests -p 'test_mvp_*.py'
+    $pythonArguments = @('-B', '-m', 'unittest', 'discover', '-s', 'tests', '-p', 'test_mvp_*.py')
+    if ($IsWindows) { $pythonArguments = @('-3') + $pythonArguments }
+    & $pythonProgram @pythonArguments
     if ($LASTEXITCODE -ne 0) { throw 'Instrumented Go API integration tests failed.' }
+    $runtimeCounters = Get-ChildItem -LiteralPath (Join-Path $output 'go-runtime') -File -Filter 'covcounters.*' |
+        Select-Object -First 1
+    if (!$runtimeCounters) { throw 'The instrumented Go API tests produced no runtime branch counters.' }
 } finally {
     $env:MARKETPLACE_COVERAGE_DIRECTORY = $originalDirectory
     $env:MARKETPLACE_GO_COVERAGE_TARGET = $originalTarget
