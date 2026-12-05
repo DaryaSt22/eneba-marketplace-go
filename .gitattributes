@@ -1,0 +1,2 @@
+# Keep marketplace text files in the LF format used by the Linux build.
+marketplace/** text=auto eol=lf
