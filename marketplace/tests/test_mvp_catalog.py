@@ -17,6 +17,48 @@ class CatalogAssertions(unittest.TestCase):
         return response.body
 
 
+class CatalogStartupTests(unittest.TestCase):
+    """Check startup commands against a disposable Compose project."""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.fixture = CatalogFixture()
+        cls.addClassCleanup(cls.fixture.close)
+        cls.fixture.start()
+
+    @catalog_behavior("Catalog", "Startup diagnostics")
+    def test_database_configuration_failures(self) -> None:
+        """Reject absent, malformed, and unreachable database settings."""
+        for setting, message in (
+            ("DATABASE_URL=", "DATABASE_URL is required"),
+            ("DATABASE_URL=invalid configuration", "DATABASE_URL has an invalid PostgreSQL configuration"),
+            ("DATABASE_URL=postgresql://marketplace@127.0.0.1:1/marketplace?sslmode=disable", "connect to PostgreSQL"),
+        ):
+            with self.subTest(message=message):
+                with self.assertRaisesRegex(RuntimeError, message):
+                    self.fixture.run_app_with(setting)
+
+    @catalog_behavior("Catalog", "Startup diagnostics")
+    def test_seed_reports_absent_database_configuration(self) -> None:
+        with self.assertRaisesRegex(RuntimeError, "DATABASE_URL is required"):
+            self.fixture.run_app_with("DATABASE_URL=", "seed-demo")
+
+    @catalog_behavior("Catalog", "Startup diagnostics")
+    def test_health_command_reports_default_port_when_no_server_is_listening(self) -> None:
+        with self.assertRaisesRegex(RuntimeError, r"127\.0\.0\.1:8080"):
+            self.fixture.run_app_with("PORT=", "healthcheck")
+
+    @catalog_behavior("Catalog", "Startup diagnostics")
+    def test_migration_failure_prevents_startup(self) -> None:
+        self.fixture.create_invalid_migration_schema()
+        settings = (
+            "DATABASE_URL=postgresql://marketplace@db:5432/marketplace"
+            "?sslmode=disable&search_path=broken_migration_fixture"
+        )
+        with self.assertRaisesRegex(RuntimeError, "apply database migrations"):
+            self.fixture.run_app_with(settings)
+
+
 class CatalogSearchTests(CatalogAssertions):
     """Verify catalog listing and search for D1-02, plus the unknown-slug contract."""
 
