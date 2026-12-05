@@ -7,6 +7,9 @@ const test = base.extend<{ devCatalog: { panel: CatalogPanel; url: string } }>({
   devCatalog: async ({ page }, use) => {
     const server = await createServer({
       logLevel: "silent",
+      mode: process.env.MARKETPLACE_COVERAGE_DIRECTORY
+        ? "coverage"
+        : "development",
       server: { host: "127.0.0.1", port: 0 },
     });
     try {
@@ -36,5 +39,76 @@ test(
     // Verify that the development origin exposes the same product as Compose.
     expect(response).toEqual({ status: 200, sameOrigin: true });
     await expect(panel.product("Crystal Harbor")).toBeVisible();
+  },
+);
+
+test(
+  "ignores responses from the previous effect after React remounts",
+  storefrontBehavior("Storefront", "Stale request lifecycle"),
+  async ({ devCatalog, page }) => {
+    await page.addInitScript(() => {
+      const originalFetch = window.fetch.bind(window);
+      const attempts = new Set<RequestInfo | URL>();
+      window.fetch = (input, options) => {
+        const account = input === "/api/v1/auth/me";
+        if (!account && input !== "/api/v1/home/bestsellers") {
+          return originalFetch(input, options);
+        }
+        if (attempts.has(input)) {
+          return Promise.resolve(
+            account
+              ? new Response(null, { status: 401 })
+              : Response.json({ items: [] }),
+          );
+        }
+        attempts.add(input);
+        return new Promise((resolve) => {
+          window.addEventListener(
+            "release-stale-responses",
+            () => {
+              if (!account) {
+                document.body.dataset.staleCatalogCanceled = String(
+                  options?.signal?.aborted,
+                );
+              }
+              resolve(
+                account
+                  ? Response.json({ id: 8, email: "former@example.test" })
+                  : Response.json({
+                      items: [
+                        {
+                          id: 1,
+                          slug: "old-listing",
+                          title: "Old listing",
+                          platform: "Steam",
+                          region: "EU",
+                          minPriceCents: 899,
+                        },
+                      ],
+                    }),
+              );
+            },
+            { once: true },
+          );
+        });
+      };
+    });
+
+    await page.goto(devCatalog.url);
+    await expect(page.getByText("No bestsellers yet.")).toBeVisible();
+    await expect(page.getByRole("link", { name: "Sign in" })).toBeVisible();
+    await page.evaluate(async () => {
+      window.dispatchEvent(new Event("release-stale-responses"));
+      await new Promise<void>((done) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => done())),
+      );
+    });
+    await expect(page.locator("body")).toHaveAttribute(
+      "data-stale-catalog-canceled",
+      "true",
+    );
+    await expect(page.getByText("No bestsellers yet.")).toBeVisible();
+    await expect(page.getByRole("link", { name: "Sign in" })).toBeVisible();
+    await expect(page.getByText("Old listing")).toHaveCount(0);
   },
 );

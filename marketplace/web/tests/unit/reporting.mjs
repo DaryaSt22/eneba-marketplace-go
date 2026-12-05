@@ -5,11 +5,15 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 /** Runs a Node unit scenario and writes its outcome when reporting is enabled. */
-export function unitTest(name, scenario) {
-  test(name, () => {
+export function unitTest(
+  name,
+  scenario,
+  { feature = "Cart", story = "Offer selection" } = {},
+) {
+  test(name, async (context) => {
     const directory = process.env.MARKETPLACE_ALLURE_RESULTS;
     if (!directory) {
-      scenario((_, action) => action());
+      await scenario((_, action) => action(), context);
       return;
     }
 
@@ -17,14 +21,14 @@ export function unitTest(name, scenario) {
     const result = {
       uuid,
       name,
-      fullName: `Cart > ${name}`,
+      fullName: `${feature} > ${name}`,
       stage: "finished",
       status: "passed",
       start: Date.now(),
       labels: [
         { name: "epic", value: "Marketplace" },
-        { name: "feature", value: "Cart" },
-        { name: "story", value: "Offer selection" },
+        { name: "feature", value: feature },
+        { name: "story", value: story },
         { name: "tag", value: "unit" },
       ],
       steps: [],
@@ -33,7 +37,10 @@ export function unitTest(name, scenario) {
     // Keep the original assertion or runtime error visible to the Node runner.
     let failed = false;
     try {
-      scenario((title, action) => recordStep(result.steps, title, action));
+      await scenario(
+        (title, action) => recordStep(result.steps, title, action),
+        context,
+      );
     } catch (error) {
       failed = true;
       markFailure(result, error);
