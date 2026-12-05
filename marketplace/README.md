@@ -128,3 +128,22 @@ The demo does not accept payment details. Orders and sessions are stored in Post
 ## Render packaging
 
 Set the repository root to the directory containing this `Dockerfile` and select the Docker runtime on Render. The image serves the frontend on the port supplied through `PORT`. Set `DATABASE_URL` to a direct external PostgreSQL connection with TLS so the migration runner can hold its session lock. Configure `/healthz` as the startup check. The application uses Render's `RENDER_EXTERNAL_URL` to enable Secure session cookies behind the HTTPS proxy. On another HTTPS host, set `MARKETPLACE_PUBLIC_ORIGIN` to the canonical public origin.
+
+### Seed the hosted demo database
+
+In a fresh local PowerShell session, open `marketplace/` from the revision you deploy to Render. Build the image locally and, when prompted, enter the direct TLS connection string for the dedicated Neon demo database. Shell access and one-off jobs on Render require a paid plan. [Render Free limits](https://render.com/docs/free)
+
+```powershell
+docker build --tag marketplace-demo .
+if ($LASTEXITCODE -ne 0) { throw 'Could not build the demo image.' }
+
+$env:DATABASE_URL = Read-Host -MaskInput 'Direct TLS connection string for the Neon demo database'
+try {
+    docker run --rm --env DATABASE_URL marketplace-demo seed-demo
+    if ($LASTEXITCODE -ne 0) { throw 'Could not seed the demo database.' }
+} finally {
+    Remove-Item Env:DATABASE_URL
+}
+```
+
+`seed-demo` applies pending migrations and adds the demo catalog. You can run it again without resetting existing orders or reissuing keys.
