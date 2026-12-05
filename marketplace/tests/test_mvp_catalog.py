@@ -44,6 +44,11 @@ class CatalogStartupTests(unittest.TestCase):
             self.fixture.run_app_with("DATABASE_URL=", "seed-demo")
 
     @catalog_behavior("Catalog", "Startup diagnostics")
+    def test_explicit_serve_argument_uses_server_startup(self) -> None:
+        with self.assertRaisesRegex(RuntimeError, "DATABASE_URL is required"):
+            self.fixture.run_app_with("DATABASE_URL=", "serve")
+
+    @catalog_behavior("Catalog", "Startup diagnostics")
     def test_health_command_reports_default_port_when_no_server_is_listening(self) -> None:
         with self.assertRaisesRegex(RuntimeError, r"127\.0\.0\.1:8080"):
             self.fixture.run_app_with("PORT=", "healthcheck")

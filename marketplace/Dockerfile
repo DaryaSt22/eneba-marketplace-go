@@ -58,9 +58,19 @@ FROM server-test AS server-coverage-build
 COPY tests/coverage/stop.go cmd/marketplace/coverage_stop.go
 RUN CGO_ENABLED=0 go build -trimpath -cover -covermode=atomic -coverpkg=./... -o /out/marketplace ./cmd/marketplace
 
+FROM server-test AS server-branch-source
+ENV CGO_ENABLED=0
+COPY tests/coverage/branch-instrument*.go /opt/coverage/
+RUN go test /opt/coverage/branch-instrument.go /opt/coverage/branch-instrument_test.go && \
+    go run /opt/coverage/branch-instrument.go /opt/go-branches.json
+
+FROM server-branch-source AS server-branch-build
+COPY tests/coverage/stop.go cmd/marketplace/coverage_stop.go
+RUN go build -trimpath -cover -covermode=atomic -coverpkg=./... -o /out/marketplace ./cmd/marketplace
+
 FROM server-test AS server-coverage-report
 RUN go install github.com/Helvethink/go-cobertura@5ba91aaf55ec526b69d179bbc6b0c078a9ef514e
-COPY tests/coverage/go-report.sh tests/coverage/report.py tests/coverage/thresholds.json /opt/coverage/
+COPY tests/coverage/go-report.sh tests/coverage/report.py tests/coverage/thresholds.json tests/coverage/branch-report.py /opt/coverage/
 
 FROM scratch AS app-runtime
 WORKDIR /app
@@ -72,6 +82,10 @@ ENTRYPOINT ["/app/marketplace"]
 FROM app-runtime AS coverage-app
 COPY --from=server-coverage-build /out/marketplace /app/marketplace
 COPY --from=web-coverage-build /src/web/dist /app/web
+
+FROM app-runtime AS go-branch-app
+COPY --from=server-branch-build /out/marketplace /app/marketplace
+COPY --from=web-build /src/web/dist /app/web
 
 FROM app-runtime AS release-app
 COPY --from=server-build /out/marketplace /app/marketplace

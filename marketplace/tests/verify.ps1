@@ -125,7 +125,8 @@ function Test-MarketplaceCheck {
 $previousEnvironment = @{}
 $environmentNames = @(
     'MARKETPLACE_DB_PASSWORD', 'MARKETPLACE_HOST_PORT', 'COMPOSE_FILE', 'COMPOSE_PROFILES',
-    'MARKETPLACE_ALLURE_RESULTS', 'MARKETPLACE_TEST_DIAGNOSTICS', 'MARKETPLACE_COVERAGE_DIRECTORY'
+    'MARKETPLACE_ALLURE_RESULTS', 'MARKETPLACE_TEST_DIAGNOSTICS', 'MARKETPLACE_COVERAGE_DIRECTORY',
+    'MARKETPLACE_GO_COVERAGE_TARGET'
 )
 foreach ($name in $environmentNames) {
     $previousEnvironment[$name] = [Environment]::GetEnvironmentVariable($name, 'Process')
@@ -141,6 +142,7 @@ try {
     $env:MARKETPLACE_ALLURE_RESULTS = $resultsPath
     $env:MARKETPLACE_TEST_DIAGNOSTICS = $diagnosticsPath
     $env:MARKETPLACE_COVERAGE_DIRECTORY = $null
+    $env:MARKETPLACE_GO_COVERAGE_TARGET = $null
     $coverageArgs = @()
     if ($Coverage) {
         $env:MARKETPLACE_COVERAGE_DIRECTORY = Join-Path $reportRoot 'coverage-input'
@@ -217,6 +219,13 @@ try {
 
     Test-MarketplaceCheck 'API integration' {
         Invoke-VerificationTool $pythonProgram ($pythonFlags + @('./tests/run_catalog_report.py'))
+    }
+
+    if ($Coverage) {
+        Test-MarketplaceCheck -ReportCase 'Go branch coverage collection' {
+            $branchOutput = Join-Path $env:MARKETPLACE_COVERAGE_DIRECTORY 'go-branches'
+            Invoke-VerificationTool 'pwsh' @('-NoProfile', '-File', './tests/go-branches.ps1', '-OutputDirectory', $branchOutput)
+        }
     }
 
     Test-MarketplaceCheck 'Chromium end-to-end tests' {

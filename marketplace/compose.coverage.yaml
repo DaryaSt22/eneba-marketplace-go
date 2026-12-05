@@ -1,7 +1,7 @@
 services:
   app:
     build:
-      target: coverage-app
+      target: ${MARKETPLACE_GO_COVERAGE_TARGET:-coverage-app}
     # The disposable container must write to the runner-owned bind mount.
     user: "0:0"
     environment:

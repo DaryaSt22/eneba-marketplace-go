@@ -94,7 +94,9 @@ pwsh -NoProfile -File ./tests/verify.ps1 -Coverage -ReportDirectory ./diagnostic
 pwsh -NoProfile -File ./tests/coverage.ps1 -InputDirectory ./diagnostics/coverage-run/coverage-input -ReportDirectory ./diagnostics/coverage-report
 ```
 
-The Go report combines unit and integration test counters and counts covered source lines. Istanbul combines the TypeScript unit and Chromium snapshots and includes application files the tests never import. The results are checked against the three floors in [thresholds.json](tests/coverage/thresholds.json). A missing or invalid coverage input or a result below any floor fails CI. Open `go.html`, `web/index.html` and `summary.md` in the `coverage-report` artifact or the local report directory. Coverage instrumentation is enabled for the test image.
+The Go line report combines unit and integration test counters. A separate Docker pass runs the Go unit and PostgreSQL API suites with branch probes attached to a test copy of the server. The probes track runtime outcomes of `if`, conditional `for`, short-circuit operators, `range` iteration and exhaustion, and `switch`, type switch and `select` destinations. Compile-time constant conditions have no runtime branch. The instrumenter fails on labeled jumps and fallthrough so they cannot silently distort the report.
+
+Istanbul combines the TypeScript unit and Chromium snapshots and includes application files the tests never import. All four metrics require 100% in [thresholds.json](tests/coverage/thresholds.json). Missing or invalid coverage input or a result below any floor fails CI. The `coverage-report` artifact and local report directory include `go.html`, `go-branches.md`, `go-branches.json`, `web/index.html` and `summary.md`.
 
 ### Check style and lint before pushing
 
