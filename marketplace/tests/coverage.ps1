@@ -27,12 +27,15 @@ $mounts = @('--volume', "${inputRoot}:/coverage-input:ro", '--volume', "${report
 $goImage = Invoke-CoverageDocker build --quiet --target server-coverage-report $marketplace
 $webImage = Invoke-CoverageDocker build --quiet --target web-source $marketplace
 
+$integrationProfile = Join-Path $reportRoot 'go-integration.out'
+# Keep the temporary file owned by the runner when the container writes to it.
+New-Item -ItemType File -Path $integrationProfile | Out-Null
 Invoke-CoverageDocker run --rm @mounts $goImage go tool covdata textfmt `
     '-i=/coverage-input/go-runtime' '-o=/coverage-report/go-integration.out'
 & $python @pythonFlags $reportScript merge-go (Join-Path $inputRoot 'go-unit.out') `
-    (Join-Path $reportRoot 'go-integration.out') (Join-Path $reportRoot 'go.out')
+    $integrationProfile (Join-Path $reportRoot 'go.out')
 if ($LASTEXITCODE -ne 0) { throw 'Could not merge the Go coverage profiles.' }
-Remove-Item -LiteralPath (Join-Path $reportRoot 'go-integration.out')
+Remove-Item -LiteralPath $integrationProfile
 
 Invoke-CoverageDocker run --rm @mounts $goImage sh -ec `
     'go tool cover -html=/coverage-report/go.out -o /coverage-report/go.html && go-cobertura -by-files -ignore-non-code-lines -strict </coverage-report/go.out >/coverage-report/go.cobertura.xml'
