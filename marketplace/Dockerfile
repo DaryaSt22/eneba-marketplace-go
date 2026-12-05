@@ -60,6 +60,7 @@ RUN CGO_ENABLED=0 go build -trimpath -cover -covermode=atomic -coverpkg=./... -o
 
 FROM server-test AS server-coverage-report
 RUN go install github.com/Helvethink/go-cobertura@5ba91aaf55ec526b69d179bbc6b0c078a9ef514e
+COPY tests/coverage/go-report.sh tests/coverage/report.py tests/coverage/thresholds.json /opt/coverage/
 
 FROM scratch AS app-runtime
 WORKDIR /app
