@@ -46,6 +46,23 @@ func TestAuthenticationAttemptsEvictExpiredClients(t *testing.T) {
 	}
 }
 
+// TestAuthenticationAttemptsRenewKnownAccountAfterExpiry verifies P-05 limiter recovery.
+func TestAuthenticationAttemptsRenewKnownAccountAfterExpiry(t *testing.T) {
+	auth := newAuthentication(nil, false)
+	const email = "returning@example.test"
+	const bucket = "account:" + email
+	expired := time.Now().Add(-2 * authAttemptWindow)
+	auth.attempts.clients[bucket] = attemptWindow{start: expired, count: authAttemptLimit}
+	request := httptest.NewRequest("POST", "/api/v1/auth/login", nil)
+	if !auth.allowAttempt(request, email) {
+		t.Fatal("an existing account remained blocked after its attempt window expired")
+	}
+	window := auth.attempts.clients[bucket]
+	if window.count != 1 || !window.start.After(expired) {
+		t.Fatalf("new attempt window = %+v; want a fresh window with one attempt", window)
+	}
+}
+
 // TestAuthenticationAttemptsSeparateAccountsBehindOneProxy verifies P-05 deployment behavior.
 func TestAuthenticationAttemptsSeparateAccountsBehindOneProxy(t *testing.T) {
 	// Exhaust one account from the same direct peer used by all proxied requests.

@@ -156,6 +156,7 @@ func TestVerifyPasswordRejectsMalformedEncodings(t *testing.T) {
 	for _, invalid := range []string{
 		"invalid",
 		strings.Join(append(append([]string{}, valid[:4]...), "bad", valid[5]), "$"),
+		strings.Join(append(append([]string{}, valid[:4]...), "!", valid[5]), "$"),
 		strings.Join(append(append([]string{}, valid[:5]...), "!"), "$"),
 	} {
 		if VerifyPassword(invalid, knownPassword) {

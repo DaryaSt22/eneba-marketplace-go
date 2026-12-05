@@ -40,9 +40,7 @@ func main() {
 			return
 		}
 	}
-	if err := run(port); err != nil {
-		log.Fatal(err)
-	}
+	log.Fatal(run(port))
 }
 
 // checkHealth checks whether the server on port has finished startup.

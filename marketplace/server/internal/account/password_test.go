@@ -115,6 +115,12 @@ func TestPasswordHashCountsUnicodeCharactersForMinimum(t *testing.T) {
 	}
 }
 
+func TestPasswordHashRejectsInvalidUTF8(t *testing.T) {
+	if hash, err := HashPassword("long-but-invalid\xff"); err == nil || hash != "" {
+		t.Fatal("HashPassword accepted a password containing invalid UTF-8")
+	}
+}
+
 // TestPasswordHashCountsUnicodeCharactersForMaximum verifies P-01 length validation.
 func TestPasswordHashCountsUnicodeCharactersForMaximum(t *testing.T) {
 	// Submit exactly 128 Cyrillic characters whose UTF-8 encoding exceeds 128 bytes.

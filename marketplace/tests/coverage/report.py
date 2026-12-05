@@ -42,15 +42,17 @@ def merge_go(unit: Path, integration: Path, output: Path) -> None:
 def check_thresholds(report: Path) -> int:
     """Write the summary even when a coverage floor is missed."""
     go = ElementTree.parse(report / "go.cobertura.xml").getroot()
+    go_branches = json.loads((report / "go-branches.json").read_text(encoding="utf-8"))
     web = json.loads((report / "web" / "summary.json").read_text(encoding="utf-8"))
     counts = {
         "go.lines": (int(go.attrib["lines-covered"]), int(go.attrib["lines-valid"])),
+        "go.branches": (go_branches["covered"], go_branches["total"]),
         "typescript.lines": (web["lines"]["covered"], web["lines"]["total"]),
         "typescript.branches": (web["branches"]["covered"], web["branches"]["total"]),
     }
     thresholds = json.loads(THRESHOLDS.read_text(encoding="utf-8"), parse_float=Decimal)
     if thresholds.keys() != counts.keys():
-        raise ValueError("Coverage floors must be provided for all three metrics")
+        raise ValueError("Coverage floors must be provided for all four metrics")
 
     summary = [
         "## Marketplace test coverage", "",
@@ -71,7 +73,10 @@ def check_thresholds(report: Path) -> int:
             f"| {metric} | {covered} | {total} | {percent:.2f}% | {minimum}% | "
             f"{'Pass' if passed else 'Fail'} |"
         )
-    summary.extend(["", "Open `go.html` and `web/index.html` in the `coverage-report` artifact."])
+    summary.extend([
+        "",
+        "Open `go.html`, `go-branches.md` and `web/index.html` in the `coverage-report` artifact.",
+    ])
     markdown = "\n".join(summary) + "\n"
     (report / "summary.md").write_text(markdown, encoding="utf-8")
     print(markdown, end="")

@@ -95,6 +95,39 @@ func TestPurchaseAPIValidatesInputsAndHidesDatabaseFailures(t *testing.T) {
 
 const goodCredentialJSON = `{"email":"buyer@example.test","password":"correct-length"}`
 
+func TestRegistrationSetsSecureCookieBehindConfiguredHTTPSOrigin(t *testing.T) {
+	t.Setenv("MARKETPLACE_PUBLIC_ORIGIN", "https://store.example.test/")
+	t.Setenv("RENDER_EXTERNAL_URL", "http://legacy.example.test")
+	db, mock, err := sqlmock.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	mock.ExpectBegin()
+	mock.ExpectQuery("INSERT INTO users").WithArgs("buyer@example.test", sqlmock.AnyArg()).
+		WillReturnRows(sqlmock.NewRows([]string{"id", "email"}).AddRow(9, "buyer@example.test"))
+	mock.ExpectExec("INSERT INTO sessions").WithArgs(sqlmock.AnyArg(), int64(9), sqlmock.AnyArg()).
+		WillReturnResult(sqlmock.NewResult(0, 1))
+	mock.ExpectCommit()
+
+	request := httptest.NewRequest(http.MethodPost, "/api/v1/auth/register", strings.NewReader(goodCredentialJSON))
+	request.Header.Set("Content-Type", "application/json")
+	response := httptest.NewRecorder()
+	NewHandler(db, http.Dir(t.TempDir())).ServeHTTP(response, request)
+	result := response.Result()
+	defer func() { _ = result.Body.Close() }()
+	cookies := result.Cookies()
+	if result.StatusCode != http.StatusCreated || len(cookies) != 1 {
+		t.Fatalf("registration status %d, cookie count %d; want 201 and one session cookie", result.StatusCode, len(cookies))
+	}
+	if cookie := cookies[0]; cookie.Name != sessionCookieName || !cookie.Secure || !cookie.HttpOnly || cookie.Value == "" {
+		t.Fatal("registration did not issue an opaque, Secure, HttpOnly session cookie")
+	}
+	if err := mock.ExpectationsWereMet(); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func expectActiveSession(mock sqlmock.Sqlmock) {
 	mock.ExpectQuery("FROM sessions").WithArgs(account.SessionTokenDigest(storedSession)).
 		WillReturnRows(sqlmock.NewRows([]string{"id", "email"}).AddRow(9, "buyer@example.test"))
