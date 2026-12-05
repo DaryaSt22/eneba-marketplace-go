@@ -81,9 +81,25 @@ pwsh -NoProfile -File ./tests/verify.ps1
 
 The command builds the application, starts an isolated PostgreSQL volume on a Compose-assigned app port, and loads the demo catalog. It runs the scaffold, Go and cart unit tests, PostgreSQL-backed API and migration tests, and Chromium checks. With the Postman CLI installed, it also validates OpenAPI and runs the saved catalog assertion. Each run removes its temporary containers and volumes.
 
-The [GitHub Actions workflow](../.github/workflows/marketplace-verify.yml) runs the same command from `marketplace/` on Ubuntu 24.04 for pushes and pull requests. The verification script supplies the temporary Compose settings for the checkout.
+The [GitHub Actions workflow](../.github/workflows/marketplace-verify.yml) runs `build`, `lint`, and `verify` in that order on Ubuntu 24.04 for pushes and pull requests. The verification script supplies the temporary Compose settings for the checkout.
 
 Each local run prints its output directory under `diagnostics/`. Open the Awesome and Dashboard views under `allure-report/`. The `test-diagnostics.zip` archive contains the sanitized console log and HTTP evidence. GitHub Actions saves the two outputs as `allure-report` and `test-diagnostics` artifacts after passing or failing tests.
+
+### Lint before pushing
+
+Enable the hook once per clone. With Docker Desktop running, execute this from the repository root:
+
+```powershell
+git config --local core.hooksPath marketplace/git-hooks
+```
+
+This setting is shared by the clone's linked worktrees. If the clone already uses a custom hooks directory, integrate `marketplace/git-hooks/pre-push` with the existing pre-push hook. The hook runs ESLint, TypeScript type checking, and `golangci-lint` in Docker on each outgoing commit. A failed check rejects the push.
+
+To lint the current working tree from the repository root, run the same command used by CI. Use Git Bash on Windows:
+
+```sh
+sh marketplace/tests/lint.sh
+```
 
 ### Run the checks separately
 
@@ -94,7 +110,7 @@ Invoke-RestMethod "$baseUrl/healthz"
 docker compose exec -T db psql -U marketplace -d marketplace -Atc 'SELECT 1'
 ```
 
-The scaffold script checks the page and its built JavaScript asset. The health request checks the running Go application, and the PostgreSQL check should print `1`. The Docker build runs the web lint, format, type and build checks along with the Go format, vet, test and build checks.
+The scaffold script checks the page and its built JavaScript asset. The health request checks the running Go application, and the PostgreSQL check should print `1`. The release image build checks Prettier and Go formatting before compiling the application.
 
 Run the integration check with `pwsh -NoProfile -File ./tests/check-catalog.ps1`. It uses a separate Compose project and database volume on port `8082` by default. Pass `-Port 0` to let Docker assign the port, or pass another free port explicitly. It checks HTTP `200` from `/healthz`, an empty catalog, and the JSON control product from `/api/v1/products`. It inserts the fixture after the first startup, confirms the same product after container recreation, and checks the API response when PostgreSQL is stopped.
 

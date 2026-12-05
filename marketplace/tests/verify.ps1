@@ -173,7 +173,7 @@ try {
 
     Test-MarketplaceCheck 'Cart unit tests' {
         $web = (Resolve-Path -LiteralPath 'web').Path
-        $nodeBase = Select-String -LiteralPath 'Dockerfile' -Pattern '^FROM\s+(node:[^\s]+)\s+AS\s+web-build$' |
+        $nodeBase = Select-String -LiteralPath 'Dockerfile' -Pattern '^FROM\s+(node:[^\s]+)\s+AS\s+web-source$' |
             Select-Object -First 1
         if (-not $nodeBase) {
             throw 'Could not identify the Node image used by the frontend build.'

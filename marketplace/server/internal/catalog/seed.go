@@ -17,7 +17,7 @@ func SeedDemo(ctx context.Context, database *sql.DB) error {
 	if err != nil {
 		return fmt.Errorf("start demo seed: %w", err)
 	}
-	defer transaction.Rollback()
+	defer func() { _ = transaction.Rollback() }()
 
 	if _, err := transaction.ExecContext(ctx, demoSQL); err != nil {
 		return fmt.Errorf("insert demo data: %w", err)

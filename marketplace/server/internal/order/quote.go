@@ -60,7 +60,7 @@ func PriceCart(ctx context.Context, database *sql.DB, selections []Selection) (Q
 	if err != nil {
 		return Quote{}, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	for rows.Next() {
 		line := QuoteLine{Selection: Selection{Quantity: 1}}
 		err = rows.Scan(&line.OfferID, &line.ProductSlug, &line.Title, &line.Platform,

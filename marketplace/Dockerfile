@@ -1,9 +1,14 @@
-FROM node:24-bookworm-slim@sha256:f3690d9da7fcdea20facb2f14f08cbd0f6e442164d8b4bae44f11e850597b48f AS web-build
+FROM node:24-bookworm-slim@sha256:f3690d9da7fcdea20facb2f14f08cbd0f6e442164d8b4bae44f11e850597b48f AS web-source
 WORKDIR /src/web
 COPY web/package.json web/package-lock.json ./
 RUN npm ci
 COPY web/ ./
-RUN npm run lint && npm run format:check && npm run typecheck && npm run build
+
+FROM web-source AS web-lint
+RUN npm run lint && npm run typecheck
+
+FROM web-source AS web-build
+RUN npm run format:check && npm run build
 
 FROM mcr.microsoft.com/playwright:v1.65.2-noble@sha256:d25b33f3d4d72b7cdc149823ebe8ced8df5d9cd2ceb543cfc92e1bfac071d2e5 AS browser-test
 WORKDIR /src/web
@@ -14,13 +19,21 @@ COPY web/src/ ./src/
 COPY web/tests/ ./tests/
 CMD ["npm", "run", "test:e2e"]
 
-FROM golang:1.27.4-bookworm@sha256:ce59b41415e2524ae99926fe1f37ce48ba8c194dcbd2a56a65436cdcefa2bd34 AS server-test
+FROM golang:1.27.4-bookworm@sha256:ce59b41415e2524ae99926fe1f37ce48ba8c194dcbd2a56a65436cdcefa2bd34 AS go-base
 WORKDIR /src/server
+
+FROM go-base AS go-lint-tool
+RUN go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.15.0
+
+FROM go-base AS server-test
 COPY server/ ./
-RUN test -z "$(gofmt -l .)" && go vet ./...
+RUN test -z "$(gofmt -l .)"
+
+FROM server-test AS server-lint
+COPY --from=go-lint-tool /go/bin/golangci-lint /usr/local/bin/golangci-lint
+RUN golangci-lint run ./...
 
 FROM server-test AS server-build
-RUN go test ./...
 RUN CGO_ENABLED=0 go build -trimpath -o /out/marketplace ./cmd/marketplace
 
 FROM scratch

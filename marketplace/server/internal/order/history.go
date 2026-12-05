@@ -40,7 +40,7 @@ func List(ctx context.Context, database *sql.DB, userID int64) ([]Summary, error
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	items := make([]Summary, 0)
 	for rows.Next() {
 		summary := Summary{Currency: currency}
@@ -76,7 +76,7 @@ func Read(ctx context.Context, database *sql.DB, userID, orderID int64) (Detail,
 	if err != nil {
 		return Detail{}, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	for rows.Next() {
 		var line PurchasedLine
 		if err := rows.Scan(&line.OfferID, &line.Quantity, &line.Title, &line.Platform,

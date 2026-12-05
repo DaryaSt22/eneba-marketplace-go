@@ -56,7 +56,7 @@ func (service *Service) Register(ctx context.Context, email, password, previousT
 	if err != nil {
 		return User{}, "", fmt.Errorf("begin registration: %w", err)
 	}
-	defer transaction.Rollback()
+	defer func() { _ = transaction.Rollback() }()
 
 	var user User
 	err = transaction.QueryRowContext(ctx, `
@@ -111,7 +111,7 @@ func (service *Service) Login(ctx context.Context, email, password, previousToke
 	if err != nil {
 		return User{}, "", fmt.Errorf("begin login: %w", err)
 	}
-	defer transaction.Rollback()
+	defer func() { _ = transaction.Rollback() }()
 	if err := deleteSession(ctx, transaction, previousToken); err != nil {
 		return User{}, "", err
 	}

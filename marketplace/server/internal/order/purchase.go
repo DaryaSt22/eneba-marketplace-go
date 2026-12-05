@@ -19,7 +19,7 @@ func Place(ctx context.Context, database *sql.DB, userID int64, requestKey strin
 	if err != nil {
 		return 0, false, err
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 
 	// A conflicting insertion waits for its transaction to commit or roll back.
 	var orderID int64
