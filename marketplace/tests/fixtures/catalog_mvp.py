@@ -122,6 +122,19 @@ class CatalogFixture:
         """Remove the fixture project and its disposable database volume."""
         self._compose("down", "--volumes", "--remove-orphans")
 
+    def run_app_with(self, env: str, *command: str) -> str:
+        """Run an isolated app command with one overridden setting."""
+        return self._compose(
+            "run", "--rm", "--no-deps", "-T", "--env", env, "app", *command, timeout=30,
+        )
+
+    def create_invalid_migration_schema(self) -> None:
+        """Prepare a separate schema with an incompatible migration ledger."""
+        self._sql("""
+            CREATE SCHEMA broken_migration_fixture;
+            CREATE TABLE broken_migration_fixture.goose_db_version (unexpected boolean);
+        """)
+
     def load_search_products(self) -> None:
         """Insert one matching and one unrelated product into the fixture database."""
         control_product = MARKETPLACE / "tests" / "fixtures" / "control-product.sql"

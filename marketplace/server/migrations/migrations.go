@@ -17,10 +17,8 @@ var files embed.FS
 // Apply runs pending embedded migrations on database within ctx.
 // A PostgreSQL session lock serializes startup when replicas overlap.
 func Apply(ctx context.Context, database *sql.DB) error {
-	locker, err := lock.NewPostgresSessionLocker()
-	if err != nil {
-		return fmt.Errorf("configure migration lock: %w", err)
-	}
+	// Goose's default session locker can only fail when applying extra options.
+	locker, _ := lock.NewPostgresSessionLocker()
 	provider, err := goose.NewProvider(goose.DialectPostgres, database, files, goose.WithSessionLocker(locker))
 	if err != nil {
 		return fmt.Errorf("prepare migration provider: %w", err)
