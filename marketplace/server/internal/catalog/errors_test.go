@@ -28,25 +28,52 @@ func openCatalogMock(t *testing.T) (*sql.DB, sqlmock.Sqlmock) {
 func TestListProductsPropagatesDatabaseErrors(t *testing.T) {
 	columns := []string{"id", "slug", "title", "platform", "region", "cover_url", "min_price_cents"}
 	failure := errors.New("catalog read interrupted")
+	readPage := func(mock sqlmock.Sqlmock) *sqlmock.ExpectedQuery {
+		mock.ExpectBegin()
+		mock.ExpectQuery("SELECT COUNT").WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(1))
+		return mock.ExpectQuery("SELECT product.id")
+	}
 	for _, test := range []struct {
 		name    string
-		arrange func(*sqlmock.ExpectedQuery)
+		arrange func(sqlmock.Sqlmock)
 		want    string
 	}{
-		{"query", func(query *sqlmock.ExpectedQuery) { query.WillReturnError(failure) }, failure.Error()},
-		{"invalid row", func(query *sqlmock.ExpectedQuery) {
-			query.WillReturnRows(sqlmock.NewRows(columns).AddRow("bad id", "harbor", "Harbor", "Steam", "EU", nil, nil))
+		{"begin", func(mock sqlmock.Sqlmock) { mock.ExpectBegin().WillReturnError(failure) }, failure.Error()},
+		{"count", func(mock sqlmock.Sqlmock) {
+			mock.ExpectBegin()
+			mock.ExpectQuery("SELECT COUNT").WillReturnError(failure)
+			mock.ExpectRollback()
+		}, failure.Error()},
+		{"page query", func(mock sqlmock.Sqlmock) {
+			readPage(mock).WillReturnError(failure)
+			mock.ExpectRollback()
+		}, failure.Error()},
+		{"invalid row", func(mock sqlmock.Sqlmock) {
+			readPage(mock).WillReturnRows(
+				sqlmock.NewRows(columns).AddRow("bad id", "harbor", "Harbor", "Steam", "EU", nil, nil),
+			)
+			mock.ExpectRollback()
 		}, "Scan error"},
-		{"iteration", func(query *sqlmock.ExpectedQuery) {
-			query.WillReturnRows(sqlmock.NewRows(columns).AddRow(1, "harbor", "Harbor", "Steam", "EU", nil, nil).RowError(0, failure))
+		{"iteration", func(mock sqlmock.Sqlmock) {
+			readPage(mock).WillReturnRows(
+				sqlmock.NewRows(columns).AddRow(1, "harbor", "Harbor", "Steam", "EU", nil, nil).RowError(0, failure),
+			)
+			mock.ExpectRollback()
+		}, failure.Error()},
+		{"commit", func(mock sqlmock.Sqlmock) {
+			readPage(mock).WillReturnRows(
+				sqlmock.NewRows(columns).AddRow(1, "harbor", "Harbor", "Steam", "EU", nil, nil),
+			)
+			mock.ExpectCommit().WillReturnError(failure)
 		}, failure.Error()},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			db, mock := openCatalogMock(t)
-			test.arrange(mock.ExpectQuery("FROM products AS product"))
-			products, err := ListProducts(context.Background(), db, ProductFilters{Query: "harbor"})
-			if products != nil || err == nil || !strings.Contains(err.Error(), test.want) {
-				t.Fatalf("ListProducts = %v, %v; want no partial list and error containing %q", products, err, test.want)
+			test.arrange(mock)
+			filters := ProductFilters{Query: "harbor", Page: 1, PageSize: 24}
+			page, err := ListProducts(context.Background(), db, filters)
+			if page.Items != nil || page.Total != 0 || err == nil || !strings.Contains(err.Error(), test.want) {
+				t.Fatalf("ListProducts = %v, %v; want no partial page and error containing %q", page, err, test.want)
 			}
 		})
 	}

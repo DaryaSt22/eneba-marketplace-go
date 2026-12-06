@@ -29,9 +29,9 @@ paths:
   /api/v1/products:
     get:
       operationId: listProducts
-      summary: List, search, filter, and sort products
+      summary: List a sorted page of matching products
       description: >-
-        Applies all supplied filters together and returns the matches in the requested order.
+        Applies search and filters, sorts the matches, then returns the requested page.
         A price bound excludes products without active offers that have an unissued key.
       parameters:
         - name: q
@@ -87,23 +87,46 @@ paths:
             enum: ['', relevance, popular, price_asc, price_desc]
             default: ''
           example: price_asc
+        - name: page
+          in: query
+          description: One-based page number. Pages beyond the last page return an empty items array.
+          schema:
+            type: integer
+            format: int32
+            minimum: 1
+            maximum: 2147483647
+            default: 1
+          example: 2
+        - name: pageSize
+          in: query
+          description: Maximum number of products returned on a page.
+          schema:
+            type: integer
+            format: int32
+            minimum: 1
+            maximum: 100
+            default: 24
+          example: 6
       responses:
         '200':
-          description: Matching product summaries. No matches return an empty list.
+          description: A page of matching products. Empty and out-of-range pages return an empty array with pagination metadata.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ProductList'
+                $ref: '#/components/schemas/ProductPage'
               examples:
                 match:
                   value:
                     items:
                       - { id: 1, slug: crystal-harbor, title: Crystal Harbor, platform: Steam, region: EU, minPriceCents: 899 }
                     total: 1
+                    page: 1
+                    pageSize: 24
+                    totalPages: 1
                 empty:
-                  value: { items: [], total: 0 }
+                  value: { items: [], total: 0, page: 1, pageSize: 24, totalPages: 0 }
         '400':
-          description: Malformed query encoding, invalid filter text, invalid price bounds, a lower bound greater than the upper bound, or an unsupported sort mode.
+          description: Malformed query encoding, invalid filters or sort mode, or an invalid page number or page size.
           content:
             application/json:
               schema:
@@ -610,6 +633,36 @@ components:
           type: integer
           minimum: 0
           description: Number of products in items.
+    ProductPage:
+      type: object
+      required: [items, total, page, pageSize, totalPages]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ProductSummary'
+        total:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Number of products matching the search and filters before pagination.
+        page:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 2147483647
+          description: Requested one-based page number.
+        pageSize:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 100
+          description: Requested maximum number of products per page.
+        totalPages:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Number of pages at the requested page size. Zero when no products match.
     ProductSummary:
       type: object
       required: [id, slug, title, platform, region, minPriceCents]
