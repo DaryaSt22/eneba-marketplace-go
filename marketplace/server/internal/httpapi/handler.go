@@ -8,6 +8,7 @@ import (
 	"errors"
 	"log"
 	"net/http"
+	"strings"
 	"time"
 
 	"marketplace/internal/catalog"
@@ -40,9 +41,18 @@ func NewHandler(database *sql.DB, assets http.FileSystem) http.Handler {
 		"/store", "/search", "/products/{slug}", "/cart", "/login", "/register", "/checkout", "/orders", "/orders/{id}",
 	} {
 		root.HandleFunc("GET "+path, storefrontRoute(static))
+		root.HandleFunc("GET "+path+"/{$}", redirectStorefrontRoute)
 	}
 	root.Handle("/", static)
 	return root
+}
+
+// redirectStorefrontRoute strips the final slash while preserving the escaped path and query.
+func redirectStorefrontRoute(response http.ResponseWriter, request *http.Request) {
+	canonical := *request.URL
+	canonical.Path = strings.TrimSuffix(canonical.Path, "/")
+	canonical.RawPath = strings.TrimSuffix(canonical.RawPath, "/")
+	http.Redirect(response, request, canonical.RequestURI(), http.StatusPermanentRedirect)
 }
 
 // storefrontRoute serves the React entry point for a registered browser route.

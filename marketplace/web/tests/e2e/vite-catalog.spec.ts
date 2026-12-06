@@ -43,6 +43,19 @@ test(
 );
 
 test(
+  "renders a direct search link with a trailing slash in Vite",
+  storefrontBehavior("Navigation", "Trailing slash links in development"),
+  async ({ devCatalog, page }) => {
+    const url = new URL("/search/?q=Crystal%20Harbor", devCatalog.url);
+    const response = await devCatalog.panel.openWithProductResponse(url.href);
+    expect(response).toEqual({ status: 200, sameOrigin: true });
+    await expect(page).toHaveURL(url.href);
+    await expect(devCatalog.panel.product("Crystal Harbor")).toBeVisible();
+    await expect(page.getByLabel("Search games")).toHaveValue("Crystal Harbor");
+  },
+);
+
+test(
   "ignores responses from the previous effect after React remounts",
   storefrontBehavior("Storefront", "Stale request lifecycle"),
   async ({ devCatalog, page }) => {

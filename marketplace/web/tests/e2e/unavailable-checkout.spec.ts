@@ -1,5 +1,6 @@
 import { expect } from "@playwright/test";
 import type { CartQuote } from "../../src/purchase-api";
+import { savePageCoverage } from "./coverage";
 import { storefrontBehavior, test } from "./reporting";
 import {
   CartPanel,
@@ -36,6 +37,7 @@ test(
     await header.openCart();
     const unavailable = cart.sellerItem("North Shore Keys");
     await expect(unavailable).toContainText("Out of stock");
+    await savePageCoverage(page);
 
     const summary = page.getByRole("complementary", { name: "Cart summary" });
     const checkout = summary.getByText("Checkout", { exact: true });
