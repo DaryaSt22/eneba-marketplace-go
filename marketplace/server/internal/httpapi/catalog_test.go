@@ -24,6 +24,9 @@ func TestCatalogReturnsPublicErrorWhenDatabaseFails(t *testing.T) {
 		{"/api/v1/home/bestsellers", func(mock sqlmock.Sqlmock, err error) {
 			mock.ExpectQuery("JOIN featured_products").WillReturnError(err)
 		}},
+		{"/api/v1/home/banner", func(mock sqlmock.Sqlmock, err error) {
+			mock.ExpectQuery("FROM campaigns").WillReturnError(err)
+		}},
 	} {
 		t.Run(test.path, func(t *testing.T) {
 			db, mock, err := sqlmock.New()

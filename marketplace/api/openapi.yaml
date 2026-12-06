@@ -122,6 +122,37 @@ paths:
                 total: 2
         '503':
           $ref: '#/components/responses/CatalogUnavailable'
+  /api/v1/home/banner:
+    get:
+      operationId: getHomepageBanner
+      summary: Get the active homepage banner
+      description: Reads the active campaign from PostgreSQL.
+      responses:
+        '200':
+          description: The active banner, or a null item when no campaign is active.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [item]
+                properties:
+                  item:
+                    oneOf:
+                      - $ref: '#/components/schemas/HomepageBanner'
+                      - type: 'null'
+              examples:
+                active:
+                  value:
+                    item:
+                      headline: Find your next game.
+                      body: Discover PC games and compare offers from different sellers.
+                      imageUrl: /assets/keyharbor-hero.jpg
+                      ctaLabel: Browse games
+                      ctaHref: /store
+                inactive:
+                  value: { item: null }
+        '503':
+          $ref: '#/components/responses/CatalogUnavailable'
   /api/v1/auth/register:
     post:
       operationId: register
@@ -470,6 +501,21 @@ components:
             sellerName: { type: string }
             priceCents: { type: integer, minimum: 0 }
             key: { type: string, description: Issued demo key visible only to the buyer. }
+    HomepageBanner:
+      type: object
+      required: [headline, body, imageUrl, ctaLabel, ctaHref]
+      properties:
+        headline: { type: string, minLength: 1 }
+        body: { type: string, minLength: 1 }
+        imageUrl:
+          type: string
+          description: Same-origin path to a storefront image asset.
+          pattern: '^/assets/[A-Za-z0-9_-][A-Za-z0-9_.-]*$'
+        ctaLabel: { type: string, minLength: 1 }
+        ctaHref:
+          type: string
+          description: Internal link to the storefront or a product page.
+          pattern: '^/(store|products/[a-z0-9]+(-[a-z0-9]+)*)$'
     ProductList:
       type: object
       required: [items, total]

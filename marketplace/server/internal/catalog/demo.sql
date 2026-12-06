@@ -56,3 +56,15 @@ SELECT products.id, selection.position
 FROM (VALUES ('lunar-circuit', 1), ('crystal-harbor', 2), ('paper-orbit', 3)) AS selection (slug, position)
 JOIN products ON products.slug = selection.slug
 ON CONFLICT DO NOTHING;
+
+INSERT INTO campaigns (code, headline, body, image_url, cta_label, cta_href, active)
+VALUES (
+    'welcome',
+    'Find your next game.',
+    'Discover PC games and compare offers from different sellers.',
+    '/assets/keyharbor-hero.jpg',
+    'Browse games',
+    '/store',
+    TRUE
+)
+ON CONFLICT DO NOTHING;

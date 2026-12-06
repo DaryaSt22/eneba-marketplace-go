@@ -1,6 +1,7 @@
 """Verify the MVP catalog through the Go API backed by isolated PostgreSQL."""
 
 import unittest
+from urllib.request import urlopen
 
 from catalog_reporting import catalog_behavior
 from fixtures.catalog_mvp import CatalogFixture, CatalogResponse
@@ -236,3 +237,43 @@ class DemoCatalogTests(CatalogAssertions):
 
         # IDs, selection positions, and demo key data should stay stable.
         self.assertEqual(self.fixture.seed_snapshot(), before)
+
+
+class HomepageBannerTests(CatalogAssertions):
+    """Check that the banner follows database configuration in the release build."""
+
+    @catalog_behavior("Homepage", "Read the active banner from PostgreSQL")
+    def test_banner_lifecycle_preserves_edits_and_inactive_state(self) -> None:
+        fixture = CatalogFixture()
+        self.addCleanup(fixture.close)
+        homepage = fixture.start()
+
+        self.assertEqual(self.json_body(homepage.get_homepage_banner(), 200), {"item": None})
+
+        seed_error = fixture.seed_demo()
+        self.assertIsNone(seed_error, seed_error)
+        expected = {
+            "headline": "Find your next game.",
+            "body": "Discover PC games and compare offers from different sellers.",
+            "imageUrl": "/assets/keyharbor-hero.jpg",
+            "ctaLabel": "Browse games",
+            "ctaHref": "/store",
+        }
+        seeded = self.json_body(homepage.get_homepage_banner(), 200)
+        self.assertEqual(seeded, {"item": expected})
+        with urlopen(homepage.origin + seeded["item"]["imageUrl"], timeout=10) as image:
+            self.assertEqual(image.status, 200)
+            self.assertEqual(image.headers.get_content_type(), "image/jpeg")
+            self.assertEqual(image.read(2), bytes.fromhex("ffd8"))
+
+        fixture._sql("UPDATE campaigns SET headline = 'New weekend picks' WHERE active;")
+        expected["headline"] = "New weekend picks"
+        self.assertEqual(self.json_body(homepage.get_homepage_banner(), 200), {"item": expected})
+        repeat_error = fixture.seed_demo()
+        self.assertIsNone(repeat_error, repeat_error)
+        self.assertEqual(self.json_body(homepage.get_homepage_banner(), 200), {"item": expected})
+
+        fixture._sql("UPDATE campaigns SET active = FALSE WHERE active;")
+        inactive_seed_error = fixture.seed_demo()
+        self.assertIsNone(inactive_seed_error, inactive_seed_error)
+        self.assertEqual(self.json_body(homepage.get_homepage_banner(), 200), {"item": None})
