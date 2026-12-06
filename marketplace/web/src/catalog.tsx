@@ -1,10 +1,12 @@
 import { useCallback } from "react";
 import {
+  catalogUrl,
   getHomepageBanner,
   listBestsellers,
   listHomepageDeals,
   listProducts,
 } from "./catalog-api";
+import { ActiveCatalogFilters, CatalogFilterPanel } from "./catalog-filters";
 import { ProductGrid } from "./product-card";
 import { RequestError } from "./request-error";
 import { useResource } from "./resource";
@@ -77,11 +79,21 @@ export function Home() {
   );
 }
 
-/** Shows the catalog or the results for the current search query. */
-export function Catalog({ query }: { query: string }) {
+/** Shows the catalog or search results with their applied filters. */
+export function Catalog({
+  path,
+  query,
+  filterQuery,
+}: {
+  path: string;
+  query: string;
+  filterQuery: string;
+}) {
+  const filters = new URLSearchParams(filterQuery);
   const load = useCallback(
-    (signal: AbortSignal) => listProducts(signal, query),
-    [query],
+    (signal: AbortSignal) =>
+      listProducts(signal, query, new URLSearchParams(filterQuery)),
+    [query, filterQuery],
   );
   const { resource, retry } = useResource(load);
 
@@ -91,34 +103,51 @@ export function Catalog({ query }: { query: string }) {
         <h1 id="catalog-title">{query ? "Search results" : "Game catalog"}</h1>
         {query && <p>Results for “{query}”</p>}
       </div>
-      {resource.status === "loading" && <p role="status">Loading products…</p>}
-      {resource.status === "unavailable" && (
-        <RequestError
-          message="Could not load products. Refresh to try again."
-          retry={retry}
-        />
-      )}
-      {resource.status === "ready" &&
-        (resource.data.length ? (
-          <>
-            <p className="result-count" role="status">
-              {resource.data.length}{" "}
-              {resource.data.length === 1 ? "game" : "games"}
-            </p>
-            <ProductGrid products={resource.data} />
-          </>
-        ) : (
-          <div className="notice">
-            <p role="status">
-              {query ? "No games match this search." : "No products yet."}
-            </p>
-            {query && (
-              <a className="text-link" href="/store">
-                View all games
-              </a>
-            )}
-          </div>
-        ))}
+      <div className="catalog-layout">
+        <CatalogFilterPanel path={path} query={query} filters={filters} />
+        <div>
+          {filterQuery && (
+            <ActiveCatalogFilters
+              filters={filters}
+              clearHref={catalogUrl(path, query)}
+            />
+          )}
+          {resource.status === "loading" && (
+            <p role="status">Loading products…</p>
+          )}
+          {resource.status === "unavailable" && (
+            <RequestError
+              message="Could not load products. Refresh to try again."
+              retry={retry}
+            />
+          )}
+          {resource.status === "ready" &&
+            (resource.data.length ? (
+              <>
+                <p className="result-count" role="status">
+                  {resource.data.length}{" "}
+                  {resource.data.length === 1 ? "game" : "games"}
+                </p>
+                <ProductGrid products={resource.data} />
+              </>
+            ) : (
+              <div className="notice">
+                <p role="status">
+                  {filterQuery
+                    ? "No games match these filters."
+                    : query
+                      ? "No games match this search."
+                      : "No products yet."}
+                </p>
+                {query && (
+                  <a className="text-link" href="/store">
+                    View all games
+                  </a>
+                )}
+              </div>
+            ))}
+        </div>
+      </div>
     </section>
   );
 }

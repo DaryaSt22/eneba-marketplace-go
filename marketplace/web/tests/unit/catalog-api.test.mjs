@@ -134,3 +134,34 @@ unitTest(
   },
   { feature: "Homepage", story: "API response validation" },
 );
+
+unitTest(
+  "sends only catalog filters alongside the title search",
+  async (_, context) => {
+    const signal = new AbortController().signal;
+    const fetch = context.mock.method(globalThis, "fetch", async () =>
+      Response.json({ items: [] }),
+    );
+    const filters = new URLSearchParams({
+      platform: "Steam & Deck",
+      region: "EU",
+      minPriceCents: "0",
+      maxPriceCents: "899",
+      unused: "ignored",
+    });
+
+    assert.deepEqual(await listProducts(signal, "Crystal Harbor", filters), []);
+    const [path, options] = fetch.mock.calls[0].arguments;
+    const request = new URL(path, "http://localhost");
+    assert.equal(request.pathname, "/api/v1/products");
+    assert.deepEqual(Object.fromEntries(request.searchParams), {
+      q: "Crystal Harbor",
+      platform: "Steam & Deck",
+      region: "EU",
+      minPriceCents: "0",
+      maxPriceCents: "899",
+    });
+    assert.deepEqual(options, { signal });
+  },
+  story,
+);
