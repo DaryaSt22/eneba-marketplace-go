@@ -269,15 +269,34 @@ input {
 }
 
 .hero {
+  position: relative;
+  isolation: isolate;
   display: flex;
   min-height: clamp(19rem, 36vw, 24rem);
   align-items: center;
+  overflow: hidden;
   padding: clamp(1.5rem, 5vw, 3.5rem);
   border: 1px solid #aa96c96b;
   border-radius: var(--radius);
-  background:
-    linear-gradient(90deg, #1d1035 0%, #1d1035bd 33%, #1d10351a 70%),
-    #1d1035 url("/assets/keyharbor-hero.jpg") center 48% / cover no-repeat;
+  background: #1d1035;
+}
+
+.hero-image {
+  position: absolute;
+  z-index: -2;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 48%;
+}
+
+.hero::before {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background: linear-gradient(90deg, #1d1035 0%, #1d1035bd 33%, #1d10351a 70%);
+  content: "";
 }
 
 .hero-content {
@@ -735,9 +754,14 @@ input {
   .hero {
     min-height: 20rem;
     align-items: end;
-    background:
-      linear-gradient(0deg, #1d1035 0%, #1d1035dd 30%, #1d103530 75%),
-      #1d1035 url("/assets/keyharbor-hero.jpg") 65% center / cover no-repeat;
+  }
+
+  .hero-image {
+    object-position: 65% center;
+  }
+
+  .hero::before {
+    background: linear-gradient(0deg, #1d1035 0%, #1d1035dd 30%, #1d103530 75%);
   }
 
   .catalog-grid,

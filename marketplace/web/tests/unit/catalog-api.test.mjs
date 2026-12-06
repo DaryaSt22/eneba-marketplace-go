@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import {
+  getHomepageBanner,
   getProduct,
   listBestsellers,
   listProducts,
@@ -65,4 +66,47 @@ unitTest(
     await assert.rejects(listProducts(signal, "harbor"), /HTTP 503/);
   },
   story,
+);
+
+unitTest(
+  "reads the active banner and accepts a null campaign",
+  async (_, context) => {
+    const signal = new AbortController().signal;
+    const item = {
+      headline: "Weekend picks",
+      body: "Compare current offers.",
+      imageUrl: "/assets/keyharbor-hero.jpg",
+      ctaLabel: "Browse games",
+      ctaHref: "/store",
+    };
+    const fetch = context.mock.method(globalThis, "fetch", async () =>
+      Response.json({ item }),
+    );
+    assert.deepEqual(await getHomepageBanner(signal), item);
+    assert.deepEqual(fetch.mock.calls[0].arguments, [
+      "/api/v1/home/banner",
+      { signal },
+    ]);
+
+    fetch.mock.mockImplementation(async () => Response.json({ item: null }));
+    assert.equal(await getHomepageBanner(signal), null);
+  },
+  { feature: "Homepage", story: "API response validation" },
+);
+
+unitTest(
+  "rejects a banner response missing its item or fields",
+  async (_, context) => {
+    const signal = new AbortController().signal;
+    const fetch = context.mock.method(globalThis, "fetch", async () =>
+      Response.json(null),
+    );
+    await assert.rejects(getHomepageBanner(signal), /invalid campaign/);
+
+    fetch.mock.mockImplementation(async () =>
+      Response.json({ item: { headline: "Weekend picks" } }),
+    );
+    await assert.rejects(getHomepageBanner(signal), /invalid campaign/);
+  },
+  { feature: "Homepage", story: "API response validation" },
 );
