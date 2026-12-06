@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { login, PurchaseApiError, register } from "./purchase-api";
 
 const safeReturnRoutes = new Set(["/checkout", "/orders"]);
@@ -6,17 +6,25 @@ const safeReturnRoutes = new Set(["/checkout", "/orders"]);
 /** Shows the registration or sign-in form and resumes a safe internal route. */
 export function AuthPage({ mode }: { mode: "login" | "register" }) {
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState<string>();
+  const [failure, setFailure] = useState<{
+    message: string;
+    invalidCredentials: boolean;
+  }>();
+  const passwordInput = useRef<HTMLInputElement>(null);
   const returnTo = safeReturnTo(
     new URL(window.location.href).searchParams.get("returnTo"),
   );
   const registering = mode === "register";
 
+  useLayoutEffect(() => {
+    if (failure?.invalidCredentials) passwordInput.current?.focus();
+  }, [failure]);
+
   /** Submits credentials without placing them in the URL or browser history. */
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setBusy(true);
-    setMessage(undefined);
+    setFailure(undefined);
     const form = new FormData(event.currentTarget);
     try {
       const email = String(form.get("email") ?? "");
@@ -24,7 +32,12 @@ export function AuthPage({ mode }: { mode: "login" | "register" }) {
       await (registering ? register(email, password) : login(email, password));
       window.location.assign(returnTo);
     } catch (error) {
-      setMessage(authMessage(error));
+      setFailure({
+        message: authMessage(error),
+        invalidCredentials:
+          error instanceof PurchaseApiError &&
+          error.code === "invalid_credentials",
+      });
       setBusy(false);
     }
   }
@@ -56,15 +69,23 @@ export function AuthPage({ mode }: { mode: "login" | "register" }) {
         />
         <label htmlFor="account-password">Password</label>
         <input
+          ref={passwordInput}
           id="account-password"
           name="password"
+          aria-describedby={
+            failure?.invalidCredentials ? "account-error" : undefined
+          }
           type="password"
           autoComplete={registering ? "new-password" : "current-password"}
           required
           minLength={8}
           maxLength={128}
         />
-        {message && <p role="alert">{message}</p>}
+        {failure && (
+          <p id="account-error" role="alert">
+            {failure.message}
+          </p>
+        )}
         <button className="button button-primary" type="submit" disabled={busy}>
           {busy ? "Please wait…" : registering ? "Create account" : "Sign in"}
         </button>
