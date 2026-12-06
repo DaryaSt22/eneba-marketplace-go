@@ -82,8 +82,8 @@ export function AuthPage({ mode }: { mode: "login" | "register" }) {
 /** Allows only checkout and order screens as post-authentication destinations. */
 function safeReturnTo(value: string | null): string {
   if (!value) return "/";
-  if (safeReturnRoutes.has(value) || /^\/orders\/\d+$/.test(value))
-    return value;
+  const path = value.replace(/\/$/, "");
+  if (safeReturnRoutes.has(path) || /^\/orders\/\d+$/.test(path)) return path;
   return "/";
 }
 

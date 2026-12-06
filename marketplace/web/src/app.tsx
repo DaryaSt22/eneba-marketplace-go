@@ -21,14 +21,14 @@ export function App() {
   const [account, setAccount] = useState<Account | null | undefined>();
   const [signOutFailed, setSignOutFailed] = useState(false);
   const location = new URL(window.location.href);
+  const path = location.pathname.replace(/\/$/, "") || "/";
   const query = location.searchParams.get("q")?.trim() ?? "";
-  const productSlug = readProductSlug(location.pathname);
-  const onCatalog =
-    location.pathname === "/store" || location.pathname === "/search";
-  const onCart = location.pathname === "/cart";
-  const onCheckout = location.pathname === "/checkout";
-  const onOrders = location.pathname === "/orders";
-  const orderId = readOrderId(location.pathname);
+  const productSlug = readProductSlug(path);
+  const onCatalog = path === "/store" || path === "/search";
+  const onCart = path === "/cart";
+  const onCheckout = path === "/checkout";
+  const onOrders = path === "/orders";
+  const orderId = readOrderId(path);
 
   useEffect(() => watchCart(() => setCart(loadCart())), []);
   useEffect(() => {
@@ -155,15 +155,15 @@ export function App() {
           <p role="alert">Your cart could not be saved in this browser.</p>
         )}
         {signOutFailed && <p role="alert">Could not sign out. Try again.</p>}
-        {location.pathname === "/" ? (
+        {path === "/" ? (
           <Home />
         ) : onCatalog ? (
           <Catalog query={query} />
         ) : onCart ? (
           <CartPage items={cart} onRemove={removeOffer} />
-        ) : location.pathname === "/login" ? (
+        ) : path === "/login" ? (
           <AuthPage mode="login" />
-        ) : location.pathname === "/register" ? (
+        ) : path === "/register" ? (
           <AuthPage mode="register" />
         ) : onCheckout ? (
           <PrivateScreen account={account} returnTo="/checkout">
