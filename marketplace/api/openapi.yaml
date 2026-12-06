@@ -37,12 +37,15 @@ paths:
         - name: q
           in: query
           description: >-
-            Case-insensitive literal title substring. Surrounding whitespace
-            is trimmed. An omitted or blank value does not filter by title.
-            A substring containing a NUL character has no matches.
+            Case-insensitive title search. Surrounding whitespace is trimmed.
+            Exact titles, prefixes, and literal substrings match. Queries made of
+            letters, digits, and whitespace with at least four letters or digits can
+            also match similar titles with typos, for example crytal harbor.
+            An omitted or blank value does not filter by title.
+            A query containing a NUL character has no matches.
           schema:
             type: string
-          example: CRYSTAL
+          example: crytal harbor
         - name: platform
           in: query
           description: Case-insensitive exact platform. Surrounding whitespace is trimmed. Omitted or blank values have no effect.
@@ -76,8 +79,9 @@ paths:
         - name: sort
           in: query
           description: >-
-            Omit this parameter or leave it empty for ascending product ID order.
-            Relevance ranks exact titles, then title prefixes, then other substring matches.
+            The default order uses relevance for a nonblank q and ascending product ID otherwise.
+            Relevance ranks exact titles, then title prefixes, then other substring matches,
+            then similar titles in decreasing order of trigram similarity.
             Relevance with a blank q uses ID order.
             Popular follows the configured bestseller positions, then unranked products.
             Both price modes sort by the lowest available offer and place products without an available offer last.

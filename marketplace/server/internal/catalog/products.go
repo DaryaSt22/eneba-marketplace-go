@@ -53,8 +53,17 @@ const productSummaries = `
 		product.region, product.cover_url, prices.min_price_cents
 ` + productSummarySource
 
+// The count and the page use the same search match and filter conditions.
 const productConditions = `
-	WHERE ($1 = '' OR strpos(lower(product.title), lower($1)) > 0)
+	CROSS JOIN LATERAL (
+		SELECT strpos(lower(product.title), lower($1)) AS match_position,
+			CASE WHEN $1 ~ '^[[:alnum:][:space:]]+$'
+				AND char_length(regexp_replace($1, '[[:space:]]', '', 'g')) >= 4
+				THEN word_similarity(lower($1), lower(product.title))
+				ELSE 0::real
+			END AS similarity
+	) AS search
+	WHERE ($1 = '' OR search.match_position > 0 OR search.similarity >= 0.65::real)
 		AND ($2 = '' OR lower(product.platform) = lower($2))
 		AND ($3 = '' OR lower(product.region) = lower($3))
 		AND ($4::bigint IS NULL OR prices.min_price_cents >= $4)
@@ -118,13 +127,17 @@ func ListProducts(ctx context.Context, database *sql.DB, filters ProductFilters)
 				ON featured.product_id = product.id AND $6 = 'popular'
 		`+productConditions+`
 			ORDER BY featured.position NULLS LAST,
-				CASE WHEN $6 = 'relevance' AND $1 <> '' THEN
+				CASE WHEN $6 IN ('', 'relevance') AND $1 <> '' THEN
 					CASE
 						WHEN lower(product.title) = lower($1) THEN 0
-						WHEN strpos(lower(product.title), lower($1)) = 1 THEN 1
-						ELSE 2
+						WHEN search.match_position = 1 THEN 1
+						WHEN search.match_position > 0 THEN 2
+						ELSE 3
 					END
 				END,
+				CASE WHEN $6 IN ('', 'relevance') AND $1 <> '' AND search.match_position = 0
+					THEN search.similarity
+				END DESC NULLS LAST,
 				CASE WHEN $6 = 'price_asc' THEN prices.min_price_cents END ASC NULLS LAST,
 				CASE WHEN $6 = 'price_desc' THEN prices.min_price_cents END DESC NULLS LAST,
 				product.id
