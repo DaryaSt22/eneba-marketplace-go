@@ -50,7 +50,7 @@ const productSummaries = `
 	) AS prices ON TRUE
 `
 
-// ProductFilters narrows the product list by title, exact facets, and available price.
+// ProductFilters filters product summaries and selects their sort order.
 // A nil price bound is absent, while a non-nil zero is a valid bound.
 type ProductFilters struct {
 	Query         string
@@ -58,9 +58,10 @@ type ProductFilters struct {
 	Region        string
 	MinPriceCents *int64
 	MaxPriceCents *int64
+	Sort          string
 }
 
-// ListProducts reads matching summaries in ascending ID order.
+// ListProducts reads matching summaries in the requested order, with ID as the tie-breaker.
 // Price bounds are inclusive and use the minimum price of a currently available offer.
 func ListProducts(ctx context.Context, database *sql.DB, filters ProductFilters) ([]Product, error) {
 	// PostgreSQL text cannot contain NUL, so this query cannot match any title.
@@ -69,13 +70,25 @@ func ListProducts(ctx context.Context, database *sql.DB, filters ProductFilters)
 	}
 
 	return readProducts(ctx, database, productSummaries+`
+		LEFT JOIN featured_products AS featured
+			ON featured.product_id = product.id AND $6 = 'popular'
 		WHERE ($1 = '' OR strpos(lower(product.title), lower($1)) > 0)
 			AND ($2 = '' OR lower(product.platform) = lower($2))
 			AND ($3 = '' OR lower(product.region) = lower($3))
 			AND ($4::bigint IS NULL OR prices.min_price_cents >= $4)
 			AND ($5::bigint IS NULL OR prices.min_price_cents <= $5)
-		ORDER BY product.id
-	`, strings.TrimSpace(filters.Query), filters.Platform, filters.Region, filters.MinPriceCents, filters.MaxPriceCents)
+		ORDER BY featured.position NULLS LAST,
+			CASE WHEN $6 = 'relevance' AND $1 <> '' THEN
+				CASE
+					WHEN lower(product.title) = lower($1) THEN 0
+					WHEN strpos(lower(product.title), lower($1)) = 1 THEN 1
+					ELSE 2
+				END
+			END,
+			CASE WHEN $6 = 'price_asc' THEN prices.min_price_cents END ASC NULLS LAST,
+			CASE WHEN $6 = 'price_desc' THEN prices.min_price_cents END DESC NULLS LAST,
+			product.id
+	`, strings.TrimSpace(filters.Query), filters.Platform, filters.Region, filters.MinPriceCents, filters.MaxPriceCents, filters.Sort)
 }
 
 // ListBestsellers reads summaries in the configured homepage order within ctx.

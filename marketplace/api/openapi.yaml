@@ -29,9 +29,9 @@ paths:
   /api/v1/products:
     get:
       operationId: listProducts
-      summary: List, search, and filter products
+      summary: List, search, filter, and sort products
       description: >-
-        Applies all supplied filters together and returns matching products in ascending ID order.
+        Applies all supplied filters together and returns the matches in the requested order.
         A price bound excludes products without active offers that have an unissued key.
       parameters:
         - name: q
@@ -73,6 +73,20 @@ paths:
             minimum: 0
             maximum: 9223372036854775807
           example: 1299
+        - name: sort
+          in: query
+          description: >-
+            Omit this parameter or leave it empty for ascending product ID order.
+            Relevance ranks exact titles, then title prefixes, then other substring matches.
+            Relevance with a blank q uses ID order.
+            Popular follows the configured bestseller positions, then unranked products.
+            Both price modes sort by the lowest available offer and place products without an available offer last.
+            Ties in every mode are resolved by ascending product ID.
+          schema:
+            type: string
+            enum: ['', relevance, popular, price_asc, price_desc]
+            default: ''
+          example: price_asc
       responses:
         '200':
           description: Matching product summaries. No matches return an empty list.
@@ -89,7 +103,7 @@ paths:
                 empty:
                   value: { items: [], total: 0 }
         '400':
-          description: Malformed query encoding, invalid filter text, invalid price bounds, or a lower bound greater than the upper bound.
+          description: Malformed query encoding, invalid filter text, invalid price bounds, a lower bound greater than the upper bound, or an unsupported sort mode.
           content:
             application/json:
               schema:
