@@ -35,9 +35,10 @@ class CatalogApi:
         """Bind requests to the published address of the fixture application."""
         self.origin = f"http://{address}"
 
-    def list_products(self) -> CatalogResponse:
-        """Read the complete product list."""
-        return self._get("List catalog products", PRODUCTS_ROUTE)
+    def list_products(self, **filters: str | int) -> CatalogResponse:
+        """Read the product list with optional query filters."""
+        path = f"{PRODUCTS_ROUTE}?{urlencode(filters)}" if filters else PRODUCTS_ROUTE
+        return self._get("List catalog products", PRODUCTS_ROUTE, path=path)
 
     def search_products(self, title: str) -> CatalogResponse:
         """Search product titles for the supplied substring."""
@@ -102,7 +103,7 @@ def _summarize_body(body: object) -> dict:
     for field, summary_field in (("items", "itemCount"), ("offers", "offerCount")):
         if isinstance(body.get(field), list):
             summary[summary_field] = len(body[field])
-    if body.get("code") in ("product_not_found", "catalog_unavailable"):
+    if body.get("code") in ("product_not_found", "catalog_unavailable", "invalid_catalog_filters"):
         summary["code"] = body["code"]
     return summary
 

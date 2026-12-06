@@ -54,6 +54,27 @@ func TestCatalogReturnsPublicErrorWhenDatabaseFails(t *testing.T) {
 	}
 }
 
+func TestCatalogRejectsMalformedFilterEncodingBeforeQuerying(t *testing.T) {
+	db, mock, err := sqlmock.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	handler := NewHandler(db, http.Dir(t.TempDir()))
+	for _, query := range []string{"platform=%GG", "q=%FF", "platform=%FF", "region=%FF"} {
+		t.Run(query, func(t *testing.T) {
+			response := httptest.NewRecorder()
+			handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/api/v1/products?"+query, nil))
+			if response.Code != http.StatusBadRequest || !strings.Contains(response.Body.String(), `"code":"invalid_catalog_filters"`) {
+				t.Fatalf("malformed catalog request = %d %q; want a public 400 error", response.Code, response.Body)
+			}
+		})
+	}
+	if err := mock.ExpectationsWereMet(); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestHealthHandlesAnInterruptedResponse(t *testing.T) {
 	response := interruptedResponse{ResponseRecorder: httptest.NewRecorder()}
 	handler := NewHandler(nil, http.Dir(t.TempDir()))

@@ -29,18 +29,50 @@ paths:
   /api/v1/products:
     get:
       operationId: listProducts
-      summary: List products and search by title
-      description: Returns matching products in ascending ID order.
+      summary: List, search, and filter products
+      description: >-
+        Applies all supplied filters together and returns matching products in ascending ID order.
+        A price bound excludes products without active offers that have an unissued key.
       parameters:
         - name: q
           in: query
           description: >-
             Case-insensitive literal title substring. Surrounding whitespace
-            is trimmed. An omitted or blank value returns all products.
+            is trimmed. An omitted or blank value does not filter by title.
             A substring containing a NUL character has no matches.
           schema:
             type: string
           example: CRYSTAL
+        - name: platform
+          in: query
+          description: Case-insensitive exact platform. Surrounding whitespace is trimmed. Omitted or blank values have no effect.
+          schema:
+            type: string
+          example: Steam
+        - name: region
+          in: query
+          description: Case-insensitive exact region. Surrounding whitespace is trimmed. Omitted or blank values have no effect.
+          schema:
+            type: string
+          example: EU
+        - name: minPriceCents
+          in: query
+          description: Inclusive lower bound in euro cents for the lowest available offer.
+          schema:
+            type: integer
+            format: int64
+            minimum: 0
+            maximum: 9223372036854775807
+          example: 899
+        - name: maxPriceCents
+          in: query
+          description: Inclusive upper bound in euro cents for the lowest available offer.
+          schema:
+            type: integer
+            format: int64
+            minimum: 0
+            maximum: 9223372036854775807
+          example: 1299
       responses:
         '200':
           description: Matching product summaries. No matches return an empty list.
@@ -56,6 +88,19 @@ paths:
                     total: 1
                 empty:
                   value: { items: [], total: 0 }
+        '400':
+          description: Malformed query encoding, invalid filter text, invalid price bounds, or a lower bound greater than the upper bound.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [code, message]
+                properties:
+                  code:
+                    const: invalid_catalog_filters
+                  message:
+                    type: string
+              example: { code: invalid_catalog_filters, message: Check the catalog filters. }
         '503':
           $ref: '#/components/responses/CatalogUnavailable'
   /api/v1/products/{slug}:

@@ -50,18 +50,32 @@ const productSummaries = `
 	) AS prices ON TRUE
 `
 
-// ListProducts reads summaries whose title contains query, in ascending ID order.
-// It uses ctx to bound the query and returns an empty slice for an empty catalog.
-func ListProducts(ctx context.Context, database *sql.DB, query string) ([]Product, error) {
+// ProductFilters narrows the product list by title, exact facets, and available price.
+// A nil price bound is absent, while a non-nil zero is a valid bound.
+type ProductFilters struct {
+	Query         string
+	Platform      string
+	Region        string
+	MinPriceCents *int64
+	MaxPriceCents *int64
+}
+
+// ListProducts reads matching summaries in ascending ID order.
+// Price bounds are inclusive and use the minimum price of a currently available offer.
+func ListProducts(ctx context.Context, database *sql.DB, filters ProductFilters) ([]Product, error) {
 	// PostgreSQL text cannot contain NUL, so this query cannot match any title.
-	if strings.ContainsRune(query, '\x00') {
+	if strings.ContainsRune(filters.Query, '\x00') {
 		return []Product{}, nil
 	}
 
 	return readProducts(ctx, database, productSummaries+`
-		WHERE $1 = '' OR strpos(lower(product.title), lower($1)) > 0
+		WHERE ($1 = '' OR strpos(lower(product.title), lower($1)) > 0)
+			AND ($2 = '' OR lower(product.platform) = lower($2))
+			AND ($3 = '' OR lower(product.region) = lower($3))
+			AND ($4::bigint IS NULL OR prices.min_price_cents >= $4)
+			AND ($5::bigint IS NULL OR prices.min_price_cents <= $5)
 		ORDER BY product.id
-	`, strings.TrimSpace(query))
+	`, strings.TrimSpace(filters.Query), filters.Platform, filters.Region, filters.MinPriceCents, filters.MaxPriceCents)
 }
 
 // ListBestsellers reads summaries in the configured homepage order within ctx.
