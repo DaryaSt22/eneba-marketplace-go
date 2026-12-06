@@ -76,7 +76,7 @@ export function readCatalogParameters(
 export function catalogUrl(
   path: string,
   query: string,
-  options = new URLSearchParams(),
+  options: URLSearchParams,
 ): string {
   const parameters = readCatalogParameters(options);
   if (query) parameters.set("q", query);
