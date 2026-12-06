@@ -117,7 +117,7 @@ export function App() {
               placeholder="Search games"
               defaultValue={query}
             />
-            {[...catalogFilterNames, "sort"].map((name) => {
+            {[...catalogFilterNames, "sort", "pageSize"].map((name) => {
               const value = catalogParameters.get(name);
               return (
                 value && (

@@ -9,6 +9,18 @@ export interface Product {
   minPriceCents: number | null;
 }
 
+interface ProductList {
+  items: Product[];
+}
+
+/** One server page and the totals for all matching products. */
+export interface ProductPage extends ProductList {
+  page: number;
+  pageSize: number;
+  total: number;
+  totalPages: number;
+}
+
 /** The active campaign returned for the homepage banner. */
 export interface HomepageBanner {
   headline: string;
@@ -60,7 +72,7 @@ export const catalogSortOptions = [
   ["price_desc", "Price high to low"],
 ] as const;
 
-/** Picks supported filters and a recognized sort order from the URL. */
+/** Picks supported filters, sorting, and page parameters from the URL. */
 export function readCatalogParameters(
   source: URLSearchParams,
 ): URLSearchParams {
@@ -69,10 +81,22 @@ export function readCatalogParameters(
   if (sort && catalogSortOptions.some(([mode]) => mode === sort)) {
     parameters.set("sort", sort);
   }
+  const page = readPageNumber(source.get("page"), 2147483647);
+  const pageSize = readPageNumber(source.get("pageSize"), 100);
+  if (page > 1) parameters.set("page", String(page));
+  if (pageSize > 0) parameters.set("pageSize", String(pageSize));
   return parameters;
 }
 
-/** Builds a catalog or API link with the supplied title, filters, and sort. */
+/** Accepts bounded decimal integers from a shared catalog URL. */
+function readPageNumber(raw: string | null, maximum: number): number {
+  const text = raw ?? "";
+  if (!/^\d+$/.test(text)) return 0;
+  const number = Number(text);
+  return number <= maximum ? number : 0;
+}
+
+/** Builds a catalog or API link from the current search and catalog parameters. */
 export function catalogUrl(
   path: string,
   query: string,
@@ -84,13 +108,27 @@ export function catalogUrl(
   return search ? `${path}?${search}` : path;
 }
 
-/** Reads the catalog using the current title, filters, and sort order. */
-export function listProducts(
+/** Reads a page using the current title, filters, and sort order. */
+export async function listProducts(
   signal: AbortSignal,
   query = "",
   options = new URLSearchParams(),
-): Promise<Product[]> {
-  return readProducts(catalogUrl("/api/v1/products", query, options), signal);
+): Promise<ProductPage> {
+  const page = await readProductList<ProductPage>(
+    catalogUrl("/api/v1/products", query, options),
+    signal,
+  );
+  if (
+    ![page.page, page.pageSize].every(
+      (value) => Number.isSafeInteger(value) && value > 0,
+    ) ||
+    ![page.total, page.totalPages].every(
+      (value) => Number.isSafeInteger(value) && value >= 0,
+    )
+  ) {
+    throw new Error("Catalog response contains invalid pagination metadata.");
+  }
+  return page;
 }
 
 /** Reads the active campaign or null when the banner is inactive. */
@@ -118,13 +156,15 @@ export async function getHomepageBanner(
 }
 
 /** Reads the homepage selection in its configured order. */
-export function listBestsellers(signal: AbortSignal): Promise<Product[]> {
-  return readProducts("/api/v1/home/bestsellers", signal);
+export async function listBestsellers(signal: AbortSignal): Promise<Product[]> {
+  return (await readProductList("/api/v1/home/bestsellers", signal)).items;
 }
 
 /** Reads the live homepage deals in their configured order. */
-export function listHomepageDeals(signal: AbortSignal): Promise<Product[]> {
-  return readProducts("/api/v1/home/deals", signal);
+export async function listHomepageDeals(
+  signal: AbortSignal,
+): Promise<Product[]> {
+  return (await readProductList("/api/v1/home/deals", signal)).items;
 }
 
 /** Reads one product and returns null for an unknown slug. */
@@ -145,18 +185,16 @@ export async function getProduct(
   return product;
 }
 
-/** Reads a list response and returns its product summaries. */
-async function readProducts(
+/** Reads a catalog or homepage list and validates its product array. */
+async function readProductList<T extends ProductList>(
   path: string,
   signal: AbortSignal,
-): Promise<Product[]> {
-  const catalog = await readJson<{ items: Product[] }>(
-    await fetch(path, { signal }),
-  );
+): Promise<T> {
+  const catalog = await readJson<T>(await fetch(path, { signal }));
   if (!Array.isArray(catalog?.items)) {
     throw new Error("Catalog response is missing its product list.");
   }
-  return catalog.items;
+  return catalog;
 }
 
 /** Parses the JSON body of a successful API response. */

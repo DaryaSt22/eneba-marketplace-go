@@ -8,6 +8,7 @@ import {
 } from "../../src/catalog-api.ts";
 import { unitTest } from "./reporting.mjs";
 
+const emptyPage = { items: [], page: 1, pageSize: 24, total: 0, totalPages: 0 };
 const story = { feature: "Catalog", story: "API response validation" };
 
 unitTest(
@@ -15,9 +16,9 @@ unitTest(
   async (_, context) => {
     const signal = new AbortController().signal;
     const fetch = context.mock.method(globalThis, "fetch", async () =>
-      Response.json({ items: [] }),
+      Response.json(emptyPage),
     );
-    assert.deepEqual(await listProducts(signal), []);
+    assert.deepEqual(await listProducts(signal), emptyPage);
     assert.deepEqual(fetch.mock.calls[0].arguments, [
       "/api/v1/products",
       { signal },
@@ -140,7 +141,7 @@ unitTest(
   async (_, context) => {
     const signal = new AbortController().signal;
     const fetch = context.mock.method(globalThis, "fetch", async () =>
-      Response.json({ items: [] }),
+      Response.json(emptyPage),
     );
     const filters = new URLSearchParams({
       platform: "Steam & Deck",
@@ -150,7 +151,10 @@ unitTest(
       unused: "ignored",
     });
 
-    assert.deepEqual(await listProducts(signal, "Crystal Harbor", filters), []);
+    assert.deepEqual(
+      await listProducts(signal, "Crystal Harbor", filters),
+      emptyPage,
+    );
     const [path, options] = fetch.mock.calls[0].arguments;
     const request = new URL(path, "http://localhost");
     assert.equal(request.pathname, "/api/v1/products");
@@ -171,7 +175,7 @@ unitTest(
   async (_, context) => {
     const signal = new AbortController().signal;
     const fetch = context.mock.method(globalThis, "fetch", async () =>
-      Response.json({ items: [] }),
+      Response.json(emptyPage),
     );
     const options = new URLSearchParams({
       sort: "price_desc",
@@ -179,7 +183,7 @@ unitTest(
       region: "EU",
     });
 
-    assert.deepEqual(await listProducts(signal, "Atlas", options), []);
+    assert.deepEqual(await listProducts(signal, "Atlas", options), emptyPage);
     const valid = new URL(fetch.mock.calls[0].arguments[0], "http://localhost");
     assert.deepEqual(Object.fromEntries(valid.searchParams), {
       q: "Atlas",
@@ -199,6 +203,99 @@ unitTest(
       platform: "Steam",
       region: "EU",
     });
+  },
+  story,
+);
+
+unitTest(
+  "passes canonical page parameters and reads the server page metadata",
+  async (_, context) => {
+    const signal = new AbortController().signal;
+    const result = {
+      items: [{ slug: "crystal-harbor" }, { slug: "echo-summit" }],
+      page: 2,
+      pageSize: 2,
+      total: 6,
+      totalPages: 3,
+    };
+    const fetch = context.mock.method(globalThis, "fetch", async () =>
+      Response.json(result),
+    );
+    const options = new URLSearchParams({
+      page: "002",
+      pageSize: "02",
+      sort: "price_asc",
+      platform: "Steam",
+    });
+
+    assert.deepEqual(await listProducts(signal, "Harbor", options), result);
+    const [path, request] = fetch.mock.calls[0].arguments;
+    assert.deepEqual(
+      Object.fromEntries(new URL(path, "http://localhost").searchParams),
+      {
+        page: "2",
+        pageSize: "2",
+        sort: "price_asc",
+        platform: "Steam",
+        q: "Harbor",
+      },
+    );
+    assert.deepEqual(request, { signal });
+  },
+  story,
+);
+
+unitTest(
+  "rejects a catalog response with missing or invalid paging metadata",
+  async (_, context) => {
+    const signal = new AbortController().signal;
+    const fetch = context.mock.method(globalThis, "fetch", async () =>
+      Response.json({ items: [] }),
+    );
+    await assert.rejects(listProducts(signal), /invalid pagination metadata/);
+    const valid = { items: [], page: 1, pageSize: 24, total: 0, totalPages: 0 };
+    for (const invalid of [
+      { page: 0 },
+      { pageSize: 0 },
+      { page: 1.5 },
+      { total: -1 },
+      { totalPages: -1 },
+      { totalPages: "two" },
+    ]) {
+      fetch.mock.mockImplementation(async () =>
+        Response.json({ ...valid, ...invalid }),
+      );
+      await assert.rejects(listProducts(signal), /invalid pagination metadata/);
+    }
+  },
+  story,
+);
+
+unitTest(
+  "leaves out invalid paging values and canonicalizes the first page",
+  async (_, context) => {
+    const signal = new AbortController().signal;
+    const result = {
+      items: [],
+      page: 1,
+      pageSize: 24,
+      total: 0,
+      totalPages: 0,
+    };
+    const fetch = context.mock.method(globalThis, "fetch", async () =>
+      Response.json(result),
+    );
+    for (const [page, pageSize] of [
+      ["1", "0"],
+      ["bad", "2.5"],
+      ["2147483648", "101"],
+    ]) {
+      await listProducts(signal, "", new URLSearchParams({ page, pageSize }));
+      assert.deepEqual(fetch.mock.calls.at(-1).arguments, [
+        "/api/v1/products",
+        { signal },
+      ]);
+    }
   },
   story,
 );

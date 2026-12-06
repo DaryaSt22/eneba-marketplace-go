@@ -7,11 +7,14 @@ import {
   listHomepageDeals,
   listProducts,
   readCatalogFilters,
+  type ProductPage,
 } from "./catalog-api";
 import { ActiveCatalogFilters, CatalogFilterPanel } from "./catalog-filters";
 import { ProductGrid } from "./product-card";
 import { RequestError } from "./request-error";
 import { useResource } from "./resource";
+
+const defaultCatalogPageSize = "3";
 
 /** Displays the active campaign, bestsellers, and deals. */
 export function Home() {
@@ -95,18 +98,32 @@ export function Catalog({
   const filters = readCatalogFilters(parameters);
   const hasFilters = filters.size > 0;
   const sort = parameters.get("sort") ?? "";
+  const pageSize = parameters.get("pageSize") ?? "";
   const load = useCallback(
-    (signal: AbortSignal) =>
-      listProducts(signal, query, new URLSearchParams(parameterQuery)),
+    (signal: AbortSignal) => {
+      const request = new URLSearchParams(parameterQuery);
+      request.set(
+        "pageSize",
+        request.get("pageSize") ?? defaultCatalogPageSize,
+      );
+      return listProducts(signal, query, request);
+    },
     [query, parameterQuery],
   );
   const { resource, retry } = useResource(load);
+
+  function pageHref(page: number) {
+    const next = new URLSearchParams(parameters);
+    next.set("page", String(page));
+    return catalogUrl(path, query, next);
+  }
 
   function applySort(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = event.currentTarget;
     const next = new URLSearchParams(parameters);
     next.set("sort", String(new FormData(form).get("sort")));
+    next.delete("page");
     // Keep the old selection if the browser restores this page from history.
     form.reset();
     window.location.assign(catalogUrl(path, query, next));
@@ -124,6 +141,7 @@ export function Catalog({
           query={query}
           filters={filters}
           sort={sort}
+          pageSize={pageSize}
         />
         <div>
           <div className="catalog-toolbar">
@@ -133,7 +151,7 @@ export function Catalog({
                 clearHref={catalogUrl(
                   path,
                   query,
-                  new URLSearchParams({ sort }),
+                  new URLSearchParams({ sort, pageSize }),
                 )}
               />
             )}
@@ -160,33 +178,89 @@ export function Catalog({
               retry={retry}
             />
           )}
-          {resource.status === "ready" &&
-            (resource.data.length ? (
-              <>
-                <p className="result-count" role="status">
-                  {resource.data.length}{" "}
-                  {resource.data.length === 1 ? "game" : "games"}
-                </p>
-                <ProductGrid products={resource.data} />
-              </>
-            ) : (
-              <div className="notice">
-                <p role="status">
-                  {hasFilters
-                    ? "No games match these filters."
-                    : query
-                      ? "No games match this search."
-                      : "No products yet."}
-                </p>
-                {query && (
-                  <a className="text-link" href="/store">
-                    View all games
-                  </a>
-                )}
-              </div>
-            ))}
+          {resource.status === "ready" && (
+            <CatalogResults
+              result={resource.data}
+              hasFilters={hasFilters}
+              query={query}
+              pageHref={pageHref}
+            />
+          )}
         </div>
       </div>
     </section>
+  );
+}
+
+/** Shows page totals, products, and the navigation links supplied by the catalog. */
+function CatalogResults({
+  result,
+  hasFilters,
+  query,
+  pageHref,
+}: {
+  result: ProductPage;
+  hasFilters: boolean;
+  query: string;
+  pageHref: (page: number) => string;
+}) {
+  if (!result.items.length) {
+    const missingPage = result.total > 0;
+    return (
+      <div className="notice">
+        <p role="status">
+          {missingPage
+            ? "This page has no games."
+            : hasFilters
+              ? "No games match these filters."
+              : query
+                ? "No games match this search."
+                : "No products yet."}
+        </p>
+        {missingPage ? (
+          <a className="text-link" href={pageHref(1)}>
+            Go to first page
+          </a>
+        ) : (
+          query && (
+            <a className="text-link" href="/store">
+              View all games
+            </a>
+          )
+        )}
+      </div>
+    );
+  }
+
+  return (
+    <>
+      <p className="result-count" role="status">
+        {result.total} {result.total === 1 ? "game" : "games"}
+      </p>
+      <ProductGrid products={result.items} />
+      {result.totalPages > 1 && (
+        <nav className="catalog-pagination" aria-label="Catalog pagination">
+          {result.page > 1 && (
+            <a
+              className="button button-secondary"
+              href={pageHref(result.page - 1)}
+            >
+              Previous page
+            </a>
+          )}
+          <span aria-current="page">
+            Page {result.page} of {result.totalPages}
+          </span>
+          {result.page < result.totalPages && (
+            <a
+              className="button button-secondary"
+              href={pageHref(result.page + 1)}
+            >
+              Next page
+            </a>
+          )}
+        </nav>
+      )}
+    </>
   );
 }
