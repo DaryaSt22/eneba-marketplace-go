@@ -51,6 +51,10 @@ class CatalogApi:
             "Open a product", "/api/v1/products/{slug}", path=f"{PRODUCTS_ROUTE}/{quote(slug, safe='')}",
         )
 
+    def get_homepage_banner(self) -> CatalogResponse:
+        """Read the active homepage campaign."""
+        return self._get("Read the homepage banner", "/api/v1/home/banner")
+
     def list_bestsellers(self) -> CatalogResponse:
         """Read the homepage bestseller selection."""
         return self._get("List homepage bestsellers", "/api/v1/home/bestsellers")

@@ -277,7 +277,7 @@ input {
   border-radius: var(--radius);
   background:
     linear-gradient(90deg, #1d1035 0%, #1d1035bd 33%, #1d10351a 70%),
-    #1d1035 url("./assets/keyharbor-hero.jpg") center 48% / cover no-repeat;
+    #1d1035 url("/assets/keyharbor-hero.jpg") center 48% / cover no-repeat;
 }
 
 .hero-content {
@@ -737,7 +737,7 @@ input {
     align-items: end;
     background:
       linear-gradient(0deg, #1d1035 0%, #1d1035dd 30%, #1d103530 75%),
-      #1d1035 url("./assets/keyharbor-hero.jpg") 65% center / cover no-repeat;
+      #1d1035 url("/assets/keyharbor-hero.jpg") 65% center / cover no-repeat;
   }
 
   .catalog-grid,

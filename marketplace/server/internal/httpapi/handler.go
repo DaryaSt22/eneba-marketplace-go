@@ -22,6 +22,10 @@ type productList struct {
 	Total int               `json:"total"`
 }
 
+type homepageBanner struct {
+	Item *catalog.HomepageBanner `json:"item"`
+}
+
 // NewHandler routes marketplace API requests to PostgreSQL and static requests to assets.
 // Call it after startup checks and migrations have completed successfully.
 func NewHandler(database *sql.DB, assets http.FileSystem) http.Handler {
@@ -29,6 +33,7 @@ func NewHandler(database *sql.DB, assets http.FileSystem) http.Handler {
 	api.HandleFunc("GET /api/v1/products", listProducts(database))
 	api.HandleFunc("GET /api/v1/products/{slug}", getProduct(database))
 	api.HandleFunc("GET /api/v1/home/bestsellers", listBestsellers(database))
+	api.HandleFunc("GET /api/v1/home/banner", getHomepageBanner(database))
 	registerPurchaseRoutes(api, database)
 
 	root := http.NewServeMux()
@@ -107,6 +112,23 @@ func listBestsellers(database *sql.DB) http.HandlerFunc {
 		defer cancel()
 		products, err := catalog.ListBestsellers(ctx, database)
 		writeProductList(response, products, err)
+	}
+}
+
+// getHomepageBanner reads the optional active campaign from the database.
+func getHomepageBanner(database *sql.DB) http.HandlerFunc {
+	return func(response http.ResponseWriter, request *http.Request) {
+		ctx, cancel := context.WithTimeout(request.Context(), catalogTimeout)
+		defer cancel()
+		banner, err := catalog.GetHomepageBanner(ctx, database)
+		switch {
+		case errors.Is(err, sql.ErrNoRows):
+			writeJSON(response, http.StatusOK, homepageBanner{})
+		case err != nil:
+			writeCatalogUnavailable(response, err)
+		default:
+			writeJSON(response, http.StatusOK, homepageBanner{Item: &banner})
+		}
 	}
 }
 

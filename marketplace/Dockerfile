@@ -19,6 +19,7 @@ COPY web/package.json web/package-lock.json ./
 RUN npm ci
 COPY web/playwright.config.ts web/vite.config.ts web/tsconfig.json web/index.html web/allurerc.mjs ./
 COPY web/src/ ./src/
+COPY web/public/ ./public/
 COPY web/tests/ ./tests/
 CMD ["npm", "run", "test:e2e"]
 
