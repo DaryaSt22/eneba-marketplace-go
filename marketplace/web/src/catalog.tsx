@@ -1,27 +1,44 @@
 import { useCallback } from "react";
-import { listBestsellers, listProducts } from "./catalog-api";
+import {
+  getHomepageBanner,
+  listBestsellers,
+  listProducts,
+} from "./catalog-api";
 import { ProductGrid } from "./product-card";
 import { RequestError } from "./request-error";
 import { useResource } from "./resource";
 
-/** Shows the storefront introduction and the selection supplied by the Go API. */
+/** Displays the active homepage campaign and the bestseller selection. */
 export function Home() {
+  const banner = useResource(getHomepageBanner);
   const { resource, retry } = useResource(listBestsellers);
+  const campaign =
+    banner.resource.status === "ready" ? banner.resource.data : null;
+  const FeaturedHeading = campaign ? "h2" : "h1";
 
   return (
     <>
-      <section className="hero">
-        <div className="hero-content">
-          <h1>Find your next game.</h1>
-          <p>Discover PC games and compare offers from different sellers.</p>
-          <a className="button button-primary" href="/store">
-            Browse games <span aria-hidden="true">→</span>
-          </a>
-        </div>
-      </section>
+      {banner.resource.status === "loading" && (
+        <p role="status">Loading banner…</p>
+      )}
+      {banner.resource.status === "unavailable" && (
+        <RequestError message="Could not load banner." retry={banner.retry} />
+      )}
+      {campaign && (
+        <section className="hero" aria-labelledby="homepage-banner-title">
+          <img className="hero-image" src={campaign.imageUrl} alt="" />
+          <div className="hero-content">
+            <h1 id="homepage-banner-title">{campaign.headline}</h1>
+            <p>{campaign.body}</p>
+            <a className="button button-primary" href={campaign.ctaHref}>
+              {campaign.ctaLabel} <span aria-hidden="true">→</span>
+            </a>
+          </div>
+        </section>
+      )}
       <section className="featured" aria-labelledby="featured-title">
         <div className="section-heading">
-          <h2 id="featured-title">Bestsellers</h2>
+          <FeaturedHeading id="featured-title">Bestsellers</FeaturedHeading>
           <a className="text-link" href="/store">
             View catalog <span aria-hidden="true">→</span>
           </a>
@@ -32,7 +49,7 @@ export function Home() {
         )}
         {resource.status === "ready" &&
           (resource.data.length ? (
-            <ProductGrid products={resource.data} nested />
+            <ProductGrid products={resource.data} nested={Boolean(campaign)} />
           ) : (
             <p role="status">No bestsellers yet.</p>
           ))}

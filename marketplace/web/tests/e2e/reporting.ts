@@ -92,6 +92,7 @@ function safeRequestUrl(request: Request, storefrontOrigin?: string) {
 
   if (
     pathname === "/api/v1/products" ||
+    pathname === "/api/v1/home/banner" ||
     pathname === "/api/v1/home/bestsellers"
   ) {
     return `${origin}${pathname}`;

@@ -9,6 +9,15 @@ export interface Product {
   minPriceCents: number | null;
 }
 
+/** The active campaign returned for the homepage banner. */
+export interface HomepageBanner {
+  headline: string;
+  body: string;
+  imageUrl: string;
+  ctaLabel: string;
+  ctaHref: string;
+}
+
 /** A selectable listing from one seller, priced in euro cents. */
 export interface Offer {
   id: number;
@@ -31,6 +40,30 @@ export function listProducts(
 ): Promise<Product[]> {
   const search = query ? `?${new URLSearchParams({ q: query })}` : "";
   return readProducts(`/api/v1/products${search}`, signal);
+}
+
+/** Reads the active campaign or null when the banner is inactive. */
+export async function getHomepageBanner(
+  signal: AbortSignal,
+): Promise<HomepageBanner | null> {
+  const page = await readJson<{ item: HomepageBanner | null }>(
+    await fetch("/api/v1/home/banner", { signal }),
+  );
+  const item = page?.item;
+  if (item === null) return null;
+  if (
+    !item ||
+    ![
+      item.headline,
+      item.body,
+      item.imageUrl,
+      item.ctaLabel,
+      item.ctaHref,
+    ].every((value) => typeof value === "string")
+  ) {
+    throw new Error("Homepage banner response contains an invalid campaign.");
+  }
+  return item;
 }
 
 /** Reads the homepage selection in its configured order. */
