@@ -103,6 +103,25 @@ class CatalogSearchTests(CatalogAssertions):
         self.assertEqual([item["slug"] for item in catalog["items"]], ["crystal-harbor"])
         self.assertEqual(catalog["total"], 1)
 
+    @catalog_behavior("Catalog", "Find a game despite a typo in its title")
+    def test_search_finds_a_misspelled_title(self) -> None:
+        for query in ("crytal harbor", "  CRYTAL HARBOR  "):
+            with self.subTest(query=query):
+                catalog = self.json_body(self.catalog.search_products(query), 200)
+                self.assertEqual(catalog["total"], 1)
+                self.assertEqual([item["slug"] for item in catalog["items"]], ["crystal-harbor"])
+
+    @catalog_behavior("Catalog", "Keep short and punctuation searches literal")
+    def test_search_keeps_short_and_punctuation_queries_literal(self) -> None:
+        short = self.json_body(self.catalog.search_products("cry"), 200)
+        self.assertEqual([item["slug"] for item in short["items"]], ["crystal-harbor"])
+        for query in ("crx", "crystal_harbor", "crystal%harbor", "crystal-harbor"):
+            with self.subTest(query=query):
+                catalog = self.json_body(self.catalog.search_products(query), 200)
+                self.assertEqual(catalog, {
+                    "items": [], "total": 0, "page": 1, "pageSize": 24, "totalPages": 0,
+                })
+
     @catalog_behavior("Catalog", "Search products")
     def test_search_without_matches_returns_empty_catalog(self) -> None:
         """Verify D1-02 by checking that an unmatched query returns an empty list."""
@@ -407,6 +426,47 @@ class DemoCatalogTests(CatalogAssertions):
             ("sort-middle-a", None), ("sort-middle-b", None),
         ], sort="relevance", q="  HARBOR TRIAL  ", platform="Steam")
         self.assert_filtered_products([], sort="relevance", q="unknown test title")
+
+    @catalog_behavior("Catalog", "Rank and page fuzzy title matches alongside literal results")
+    def test_search_relevance_ranks_and_pages_typo_matches(self) -> None:
+        self.assertIsNone(self.seed_error, self.seed_error)
+        self.fixture._sql("""
+            INSERT INTO products (slug, title, description, platform, region)
+            VALUES
+                ('typo-less-similar', 'Crytal Harbor', 'Search fixture', 'Steam', 'EU'),
+                ('typo-close', 'Crystal Harbur', 'Search fixture', 'Steam', 'EU'),
+                ('typo-tied', 'Crystal Harbur', 'Search fixture', 'Steam', 'EU'),
+                ('typo-substring', 'Beyond Crystal Harbor', 'Search fixture', 'Steam', 'EU'),
+                ('typo-prefix', 'Crystal Harbor Deluxe', 'Search fixture', 'Steam', 'EU'),
+                ('typo-other-platform', 'Crystal Harbor', 'Search fixture', 'GOG', 'EU');
+        """)
+        self.addCleanup(self.fixture._sql, "DELETE FROM products WHERE slug LIKE 'typo-%';")
+        criteria = {"q": "Crystal Harbor", "platform": "Steam", "region": "EU", "pageSize": 2}
+        pages = [
+            ["crystal-harbor", "typo-prefix"],
+            ["typo-substring", "typo-close"],
+            ["typo-tied", "typo-less-similar"],
+        ]
+        for number, slugs in enumerate(pages, start=1):
+            with self.subTest(page=number):
+                self.assert_page(
+                    slugs, {"page": number, "pageSize": 2, "total": 6, "totalPages": 3},
+                    **criteria, page=number, sort="relevance",
+                )
+        self.assert_page(
+            pages[0], {"page": 1, "pageSize": 2, "total": 6, "totalPages": 3},
+            **criteria,
+        )
+
+    @catalog_behavior("Catalog", "Combine fuzzy title matches with price and facet filters")
+    def test_search_filters_fuzzy_matches_by_available_price(self) -> None:
+        self.assertIsNone(self.seed_error, self.seed_error)
+        self.assert_filtered_products(
+            [("crystal-harbor", 899)], q="crytal harbor", platform="Steam", region="EU",
+            minPriceCents=899, maxPriceCents=899, sort="price_desc",
+        )
+        self.assert_filtered_products([], q="crytal harbor", platform="GOG", region="EU")
+        self.assert_filtered_products([], q="crytal harbor", minPriceCents=900)
 
     @catalog_behavior("Catalog", "Reject unsupported sorting values")
     def test_sort_rejects_unknown_mode(self) -> None:
