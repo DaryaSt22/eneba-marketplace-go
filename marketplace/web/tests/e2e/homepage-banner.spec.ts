@@ -34,7 +34,9 @@ test(
         page.getByText("Loading banner…", { exact: true }),
       ).toBeVisible();
       await expect(
-        page.getByRole("link", { name: "Crystal Harbor", exact: true }),
+        page
+          .getByRole("region", { name: "Bestsellers" })
+          .getByRole("link", { name: "Crystal Harbor", exact: true }),
       ).toBeVisible();
     } finally {
       releaseBanner();
@@ -75,7 +77,9 @@ test(
       page.getByRole("heading", { level: 1, name: "Bestsellers" }),
     ).toBeVisible();
     await expect(
-      page.getByRole("link", { name: "Crystal Harbor", exact: true }),
+      page
+        .getByRole("region", { name: "Bestsellers" })
+        .getByRole("link", { name: "Crystal Harbor", exact: true }),
     ).toBeVisible();
     await expect(
       page.getByText("Loading banner…", { exact: true }),
@@ -107,11 +111,18 @@ test(
 
     await page.goto("/");
     await expect(page.getByRole("alert")).toHaveText("Could not load banner.");
-    const bestseller = page.getByRole("link", {
-      name: "Crystal Harbor",
-      exact: true,
-    });
+    const bestseller = page
+      .getByRole("region", { name: "Bestsellers" })
+      .getByRole("link", {
+        name: "Crystal Harbor",
+        exact: true,
+      });
     await expect(bestseller).toBeVisible();
+    await expect(
+      page
+        .getByRole("region", { name: "Deals" })
+        .getByRole("link", { name: "Echo Summit" }),
+    ).toBeVisible();
     await savePageCoverage(page);
 
     await page.getByRole("button", { name: "Try again" }).click();
