@@ -90,8 +90,12 @@ func listProducts(database *sql.DB) http.HandlerFunc {
 
 		ctx, cancel := context.WithTimeout(request.Context(), catalogTimeout)
 		defer cancel()
-		products, err := catalog.ListProducts(ctx, database, filters)
-		writeProductList(response, products, err)
+		page, err := catalog.ListProducts(ctx, database, filters)
+		if err != nil {
+			writeCatalogUnavailable(response, err)
+			return
+		}
+		writeJSON(response, http.StatusOK, page)
 	}
 }
 

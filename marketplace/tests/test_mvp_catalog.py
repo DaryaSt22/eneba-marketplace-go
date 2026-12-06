@@ -132,7 +132,7 @@ class CatalogSearchTests(CatalogAssertions):
         catalog = self.json_body(self.catalog.search_products("Crystal\x00 Harbor"), 200)
 
         # Keep the normal empty-result shape for a title that cannot match.
-        self.assertEqual(catalog, {"items": [], "total": 0})
+        self.assertEqual(catalog, {"items": [], "total": 0, "page": 1, "pageSize": 24, "totalPages": 0})
 
     @catalog_behavior("Product details", "Missing products")
     def test_unknown_slug_returns_product_not_found(self) -> None:
@@ -165,6 +165,96 @@ class DemoCatalogTests(CatalogAssertions):
         cls.addClassCleanup(cls.fixture.close)
         cls.catalog = cls.fixture.start()
         cls.seed_error = cls.fixture.seed_demo()
+
+    def assert_page(self, slugs: list[str], metadata: dict, **parameters: str | int) -> None:
+        """Check the ordered products and metadata returned by the catalog API."""
+        catalog = self.json_body(self.catalog.list_products(**parameters), 200)
+        self.assertEqual([item["slug"] for item in catalog["items"]], slugs)
+        self.assertEqual({field: catalog.get(field) for field in metadata}, metadata)
+
+    @catalog_behavior("Catalog", "Use the default page size and preserve an out-of-range page")
+    def test_pagination_defaults_and_large_page(self) -> None:
+        self.fixture._sql("""
+            INSERT INTO products (slug, title, description, platform, region)
+            SELECT 'paging-fixture-' || number, 'Paging fixture ' || number, 'Page fixture', 'Steam', 'EU'
+            FROM generate_series(1, 25) AS fixtures(number)
+            ORDER BY number;
+        """)
+        self.addCleanup(self.fixture._sql, "DELETE FROM products WHERE slug LIKE 'paging-fixture-%';")
+        self.assert_page(
+            [f"paging-fixture-{number}" for number in range(1, 25)],
+            {"page": 1, "pageSize": 24, "total": 25, "totalPages": 2},
+            q="paging fixture",
+        )
+        self.assert_page(
+            ["paging-fixture-25"],
+            {"page": 2, "pageSize": 24, "total": 25, "totalPages": 2},
+            q="paging fixture", page=2,
+        )
+        self.assert_page(
+            [],
+            {"page": 2147483647, "pageSize": 100, "total": 25, "totalPages": 1},
+            q="paging fixture", page=2147483647, pageSize=100,
+        )
+
+    @catalog_behavior("Catalog", "Keep price ties stable across consecutive pages")
+    def test_pagination_keeps_price_ties_stable(self) -> None:
+        self.assertIsNone(self.seed_error, self.seed_error)
+        tidal_offer = """
+            FROM products AS product, sellers AS seller
+            WHERE product_id = product.id AND seller_id = seller.id
+                AND product.slug = 'tidal-vault' AND seller.slug = 'north-shore-keys';
+        """
+        self.fixture._sql("UPDATE offers SET price_cents = 899 " + tidal_offer)
+        self.addCleanup(self.fixture._sql, "UPDATE offers SET price_cents = 949 " + tidal_offer)
+        pages = [
+            ["paper-orbit", "crystal-harbor"],
+            ["tidal-vault", "echo-summit"],
+            ["ember-atlas", "lunar-circuit"],
+            [],
+        ]
+        for number, slugs in enumerate(pages, start=1):
+            with self.subTest(page=number):
+                self.assert_page(
+                    slugs, {"page": number, "pageSize": 2, "total": 6, "totalPages": 3},
+                    sort="price_asc", page=number, pageSize=2,
+                )
+        self.assert_page(
+            pages[1], {"page": 2, "pageSize": 2, "total": 6, "totalPages": 3},
+            sort="price_asc", page=2, pageSize=2,
+        )
+
+    @catalog_behavior("Catalog", "Count filtered matches before slicing the sorted results")
+    def test_pagination_counts_filtered_results(self) -> None:
+        self.assertIsNone(self.seed_error, self.seed_error)
+        filters = {
+            "q": "a", "platform": "Steam", "region": "EU",
+            "minPriceCents": 899, "maxPriceCents": 1499, "sort": "price_desc", "pageSize": 1,
+        }
+        self.assert_page(
+            ["ember-atlas"], {"page": 1, "pageSize": 1, "total": 2, "totalPages": 2}, **filters,
+        )
+        self.assert_page(
+            ["crystal-harbor"], {"page": 2, "pageSize": 1, "total": 2, "totalPages": 2},
+            **filters, page=2,
+        )
+        self.assert_page(
+            [], {"page": 2, "pageSize": 3, "total": 0, "totalPages": 0},
+            q="no such title", page=2, pageSize=3,
+        )
+
+    @catalog_behavior("Catalog", "Reject invalid page numbers and sizes")
+    def test_pagination_rejects_invalid_values(self) -> None:
+        for parameters in (
+            {"page": 0}, {"page": -1}, {"page": ""}, {"page": "first"}, {"page": 2147483648},
+            {"pageSize": 0}, {"pageSize": -1}, {"pageSize": ""}, {"pageSize": 101}, {"pageSize": "2.5"},
+        ):
+            with self.subTest(parameters=parameters):
+                response = self.json_body(self.catalog.list_products(**parameters), 400)
+                self.assertEqual(response, {
+                    "code": "invalid_catalog_filters",
+                    "message": "Check the catalog filters.",
+                })
 
     def assert_filtered_products(self, expected: list[tuple[str, int | None]], **filters: str | int) -> None:
         """Check the ordered slugs, prices, and matching count."""

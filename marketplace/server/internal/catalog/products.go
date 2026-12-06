@@ -39,9 +39,7 @@ const offerAvailable = `offer.active AND EXISTS (
 	WHERE key.offer_id = offer.id AND key.issued_at IS NULL
 )`
 
-const productSummaries = `
-	SELECT product.id, product.slug, product.title, product.platform,
-		product.region, product.cover_url, prices.min_price_cents
+const productSummarySource = `
 	FROM products AS product
 	LEFT JOIN LATERAL (
 		SELECT MIN(offer.price_cents) AS min_price_cents
@@ -50,7 +48,20 @@ const productSummaries = `
 	) AS prices ON TRUE
 `
 
-// ProductFilters filters product summaries and selects their sort order.
+const productSummaries = `
+	SELECT product.id, product.slug, product.title, product.platform,
+		product.region, product.cover_url, prices.min_price_cents
+` + productSummarySource
+
+const productConditions = `
+	WHERE ($1 = '' OR strpos(lower(product.title), lower($1)) > 0)
+		AND ($2 = '' OR lower(product.platform) = lower($2))
+		AND ($3 = '' OR lower(product.region) = lower($3))
+		AND ($4::bigint IS NULL OR prices.min_price_cents >= $4)
+		AND ($5::bigint IS NULL OR prices.min_price_cents <= $5)
+`
+
+// ProductFilters filters, sorts, and pages product summaries.
 // A nil price bound is absent, while a non-nil zero is a valid bound.
 type ProductFilters struct {
 	Query         string
@@ -59,36 +70,74 @@ type ProductFilters struct {
 	MinPriceCents *int64
 	MaxPriceCents *int64
 	Sort          string
+	Page          int64
+	PageSize      int64
 }
 
-// ListProducts reads matching summaries in the requested order, with ID as the tie-breaker.
-// Price bounds are inclusive and use the minimum price of a currently available offer.
-func ListProducts(ctx context.Context, database *sql.DB, filters ProductFilters) ([]Product, error) {
+// ProductPage contains the requested products and totals for all matches.
+type ProductPage struct {
+	Items      []Product `json:"items"`
+	Total      int64     `json:"total"`
+	Page       int64     `json:"page"`
+	PageSize   int64     `json:"pageSize"`
+	TotalPages int64     `json:"totalPages"`
+}
+
+// ListProducts reads a page with ID as the tie-breaker in the requested order.
+// The caller supplies a validated, positive page number and page size.
+func ListProducts(ctx context.Context, database *sql.DB, filters ProductFilters) (ProductPage, error) {
+	page := ProductPage{Items: []Product{}, Page: filters.Page, PageSize: filters.PageSize}
 	// PostgreSQL text cannot contain NUL, so this query cannot match any title.
 	if strings.ContainsRune(filters.Query, '\x00') {
-		return []Product{}, nil
+		return page, nil
 	}
 
-	return readProducts(ctx, database, productSummaries+`
-		LEFT JOIN featured_products AS featured
-			ON featured.product_id = product.id AND $6 = 'popular'
-		WHERE ($1 = '' OR strpos(lower(product.title), lower($1)) > 0)
-			AND ($2 = '' OR lower(product.platform) = lower($2))
-			AND ($3 = '' OR lower(product.region) = lower($3))
-			AND ($4::bigint IS NULL OR prices.min_price_cents >= $4)
-			AND ($5::bigint IS NULL OR prices.min_price_cents <= $5)
-		ORDER BY featured.position NULLS LAST,
-			CASE WHEN $6 = 'relevance' AND $1 <> '' THEN
-				CASE
-					WHEN lower(product.title) = lower($1) THEN 0
-					WHEN strpos(lower(product.title), lower($1)) = 1 THEN 1
-					ELSE 2
-				END
-			END,
-			CASE WHEN $6 = 'price_asc' THEN prices.min_price_cents END ASC NULLS LAST,
-			CASE WHEN $6 = 'price_desc' THEN prices.min_price_cents END DESC NULLS LAST,
-			product.id
-	`, strings.TrimSpace(filters.Query), filters.Platform, filters.Region, filters.MinPriceCents, filters.MaxPriceCents, filters.Sort)
+	// Count and read from the same snapshot if inventory or prices change concurrently.
+	transaction, err := database.BeginTx(ctx, &sql.TxOptions{
+		Isolation: sql.LevelRepeatableRead,
+		ReadOnly:  true,
+	})
+	if err != nil {
+		return ProductPage{}, err
+	}
+	defer func() { _ = transaction.Rollback() }()
+
+	args := []any{strings.TrimSpace(filters.Query), filters.Platform, filters.Region, filters.MinPriceCents, filters.MaxPriceCents}
+	if err := transaction.QueryRowContext(ctx, "SELECT COUNT(*)"+productSummarySource+productConditions, args...).Scan(&page.Total); err != nil {
+		return ProductPage{}, err
+	}
+	if page.Total > 0 {
+		page.TotalPages = (page.Total-1)/page.PageSize + 1
+	}
+
+	offset := (page.Page - 1) * page.PageSize
+	if offset < page.Total {
+		args = append(args, filters.Sort, page.PageSize, offset)
+		page.Items, err = readProducts(ctx, transaction, productSummaries+`
+			LEFT JOIN featured_products AS featured
+				ON featured.product_id = product.id AND $6 = 'popular'
+		`+productConditions+`
+			ORDER BY featured.position NULLS LAST,
+				CASE WHEN $6 = 'relevance' AND $1 <> '' THEN
+					CASE
+						WHEN lower(product.title) = lower($1) THEN 0
+						WHEN strpos(lower(product.title), lower($1)) = 1 THEN 1
+						ELSE 2
+					END
+				END,
+				CASE WHEN $6 = 'price_asc' THEN prices.min_price_cents END ASC NULLS LAST,
+				CASE WHEN $6 = 'price_desc' THEN prices.min_price_cents END DESC NULLS LAST,
+				product.id
+			LIMIT $7 OFFSET $8
+		`, args...)
+		if err != nil {
+			return ProductPage{}, err
+		}
+	}
+	if err := transaction.Commit(); err != nil {
+		return ProductPage{}, err
+	}
+	return page, nil
 }
 
 // ListBestsellers reads summaries in the configured homepage order within ctx.
@@ -155,8 +204,12 @@ func GetProduct(ctx context.Context, database *sql.DB, slug string) (ProductDeta
 	return product, nil
 }
 
+type productQueryer interface {
+	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
+}
+
 // readProducts executes a summary query with its arguments and returns a JSON-ready list.
-func readProducts(ctx context.Context, database *sql.DB, statement string, args ...any) ([]Product, error) {
+func readProducts(ctx context.Context, database productQueryer, statement string, args ...any) ([]Product, error) {
 	rows, err := database.QueryContext(ctx, statement, args...)
 	if err != nil {
 		return nil, err
