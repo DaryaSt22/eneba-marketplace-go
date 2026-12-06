@@ -10,7 +10,7 @@ import {
 } from "./cart-storage";
 import { addProductOffer, type SavedCartItem } from "./cart";
 import { Catalog, Home } from "./catalog";
-import { catalogFilterNames, readCatalogFilters } from "./catalog-api";
+import { catalogFilterNames, readCatalogParameters } from "./catalog-api";
 import { ProductPage } from "./product-page";
 import { OrderPage, OrdersPage } from "./orders-page";
 import { getCurrentAccount, logout, type Account } from "./purchase-api";
@@ -26,8 +26,8 @@ export function App() {
   const query = location.searchParams.get("q")?.trim() ?? "";
   const productSlug = readProductSlug(path);
   const onCatalog = path === "/store" || path === "/search";
-  const catalogFilters = onCatalog
-    ? readCatalogFilters(location.searchParams)
+  const catalogParameters = onCatalog
+    ? readCatalogParameters(location.searchParams)
     : new URLSearchParams();
   const onCart = path === "/cart";
   const onCheckout = path === "/checkout";
@@ -117,8 +117,8 @@ export function App() {
               placeholder="Search games"
               defaultValue={query}
             />
-            {catalogFilterNames.map((name) => {
-              const value = catalogFilters.get(name);
+            {[...catalogFilterNames, "sort"].map((name) => {
+              const value = catalogParameters.get(name);
               return (
                 value && (
                   <input key={name} name={name} type="hidden" value={value} />
@@ -173,7 +173,7 @@ export function App() {
           <Catalog
             path={path}
             query={query}
-            filterQuery={catalogFilters.toString()}
+            parameterQuery={catalogParameters.toString()}
           />
         ) : onCart ? (
           <CartPage items={cart} onRemove={removeOffer} />

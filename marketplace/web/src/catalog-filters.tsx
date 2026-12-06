@@ -14,10 +14,12 @@ export function CatalogFilterPanel({
   path,
   query,
   filters,
+  sort,
 }: {
   path: string;
   query: string;
   filters: URLSearchParams;
+  sort: string;
 }) {
   const [expanded, setExpanded] = useState(false);
   const [error, setError] = useState("");
@@ -42,6 +44,7 @@ export function CatalogFilterPanel({
       region: String(fields.get("region")).trim(),
       minPriceCents: minimum,
       maxPriceCents: maximum,
+      sort,
     });
     window.location.assign(catalogUrl(path, query, next));
   }

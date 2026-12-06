@@ -1,10 +1,12 @@
-import { useCallback } from "react";
+import { useCallback, type FormEvent } from "react";
 import {
+  catalogSortOptions,
   catalogUrl,
   getHomepageBanner,
   listBestsellers,
   listHomepageDeals,
   listProducts,
+  readCatalogFilters,
 } from "./catalog-api";
 import { ActiveCatalogFilters, CatalogFilterPanel } from "./catalog-filters";
 import { ProductGrid } from "./product-card";
@@ -79,23 +81,36 @@ export function Home() {
   );
 }
 
-/** Shows the catalog or search results with their applied filters. */
+/** Shows catalog results with their applied filters and server order. */
 export function Catalog({
   path,
   query,
-  filterQuery,
+  parameterQuery,
 }: {
   path: string;
   query: string;
-  filterQuery: string;
+  parameterQuery: string;
 }) {
-  const filters = new URLSearchParams(filterQuery);
+  const parameters = new URLSearchParams(parameterQuery);
+  const filters = readCatalogFilters(parameters);
+  const hasFilters = filters.size > 0;
+  const sort = parameters.get("sort") ?? "";
   const load = useCallback(
     (signal: AbortSignal) =>
-      listProducts(signal, query, new URLSearchParams(filterQuery)),
-    [query, filterQuery],
+      listProducts(signal, query, new URLSearchParams(parameterQuery)),
+    [query, parameterQuery],
   );
   const { resource, retry } = useResource(load);
+
+  function applySort(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const next = new URLSearchParams(parameters);
+    next.set("sort", String(new FormData(form).get("sort")));
+    // Keep the old selection if the browser restores this page from history.
+    form.reset();
+    window.location.assign(catalogUrl(path, query, next));
+  }
 
   return (
     <section aria-labelledby="catalog-title">
@@ -104,14 +119,38 @@ export function Catalog({
         {query && <p>Results for “{query}”</p>}
       </div>
       <div className="catalog-layout">
-        <CatalogFilterPanel path={path} query={query} filters={filters} />
+        <CatalogFilterPanel
+          path={path}
+          query={query}
+          filters={filters}
+          sort={sort}
+        />
         <div>
-          {filterQuery && (
-            <ActiveCatalogFilters
-              filters={filters}
-              clearHref={catalogUrl(path, query)}
-            />
-          )}
+          <div className="catalog-toolbar">
+            {hasFilters && (
+              <ActiveCatalogFilters
+                filters={filters}
+                clearHref={catalogUrl(
+                  path,
+                  query,
+                  new URLSearchParams({ sort }),
+                )}
+              />
+            )}
+            <form className="catalog-sort" onSubmit={applySort}>
+              <label htmlFor="catalog-sort">Sort by</label>
+              <select id="catalog-sort" name="sort" defaultValue={sort}>
+                {catalogSortOptions.map(([value, label]) => (
+                  <option key={value} value={value}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+              <button type="submit" className="button button-secondary">
+                Apply sort
+              </button>
+            </form>
+          </div>
           {resource.status === "loading" && (
             <p role="status">Loading products…</p>
           )}
@@ -133,7 +172,7 @@ export function Catalog({
             ) : (
               <div className="notice">
                 <p role="status">
-                  {filterQuery
+                  {hasFilters
                     ? "No games match these filters."
                     : query
                       ? "No games match this search."
