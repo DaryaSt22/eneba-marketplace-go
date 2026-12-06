@@ -20,6 +20,7 @@ func parseProductFilters(rawQuery string) (catalog.ProductFilters, bool) {
 		Query:    query.Get("q"),
 		Platform: strings.TrimSpace(query.Get("platform")),
 		Region:   strings.TrimSpace(query.Get("region")),
+		Sort:     query.Get("sort"),
 	}
 	if !utf8.ValidString(filters.Query) || !validCatalogFacet(filters.Platform) || !validCatalogFacet(filters.Region) {
 		return catalog.ProductFilters{}, false
@@ -35,7 +36,13 @@ func parseProductFilters(rawQuery string) (catalog.ProductFilters, bool) {
 	}
 	filters.MinPriceCents = minimum
 	filters.MaxPriceCents = maximum
-	return filters, true
+
+	switch filters.Sort {
+	case "", "relevance", "popular", "price_asc", "price_desc":
+		return filters, true
+	default:
+		return catalog.ProductFilters{}, false
+	}
 }
 
 // validCatalogFacet checks whether an exact-match filter can be stored as PostgreSQL text.

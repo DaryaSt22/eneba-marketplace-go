@@ -242,6 +242,92 @@ class DemoCatalogTests(CatalogAssertions):
                     {"code": "invalid_catalog_filters", "message": "Check the catalog filters."},
                 )
 
+    @catalog_behavior("Catalog", "Sort available prices in both directions and stabilize ties")
+    def test_sort_by_available_price_in_both_directions(self) -> None:
+        self.assertIsNone(self.seed_error, self.seed_error)
+        tidal_offer = """
+            FROM products AS product, sellers AS seller
+            WHERE product_id = product.id AND seller_id = seller.id
+                AND product.slug = 'tidal-vault' AND seller.slug = 'north-shore-keys';
+        """
+        self.fixture._sql("UPDATE offers SET price_cents = 899 " + tidal_offer)
+        self.addCleanup(self.fixture._sql, "UPDATE offers SET price_cents = 949 " + tidal_offer)
+        self.assert_filtered_products([
+            ("paper-orbit", 599), ("crystal-harbor", 899), ("tidal-vault", 899),
+            ("echo-summit", 1299), ("ember-atlas", 1499), ("lunar-circuit", None),
+        ], sort="price_asc")
+        self.assert_filtered_products([
+            ("ember-atlas", 1499), ("echo-summit", 1299), ("crystal-harbor", 899),
+            ("tidal-vault", 899), ("paper-orbit", 599), ("lunar-circuit", None),
+        ], sort="price_desc")
+        self.assert_filtered_products([
+            ("ember-atlas", 1499), ("crystal-harbor", 899),
+        ], sort="price_desc", platform="steam", region="EU", minPriceCents=899)
+
+        cheaper_crystal_offer = """
+            FROM products AS product, sellers AS seller
+            WHERE product_id = product.id AND seller_id = seller.id
+                AND product.slug = 'crystal-harbor' AND seller.slug = 'harbor-games';
+        """
+        self.fixture._sql("UPDATE offers SET active = FALSE " + cheaper_crystal_offer)
+        self.addCleanup(self.fixture._sql, "UPDATE offers SET active = TRUE " + cheaper_crystal_offer)
+        self.assert_filtered_products([
+            ("tidal-vault", 899), ("crystal-harbor", 1099), ("echo-summit", 1299),
+        ], sort="price_asc", minPriceCents=899, maxPriceCents=1299)
+
+    @catalog_behavior("Catalog", "Follow live bestseller positions in popularity order")
+    def test_sort_by_popularity_uses_configured_bestsellers(self) -> None:
+        self.assertIsNone(self.seed_error, self.seed_error)
+        self.assert_filtered_products([
+            ("lunar-circuit", None), ("crystal-harbor", 899), ("paper-orbit", 599),
+            ("echo-summit", 1299), ("ember-atlas", 1499), ("tidal-vault", 949),
+        ], sort="popular")
+
+        with self.fixture.move_first_bestseller_to_end():
+            self.assert_filtered_products([
+                ("paper-orbit", 599), ("lunar-circuit", None), ("tidal-vault", 949),
+            ], sort="popular", platform="gog")
+
+    @catalog_behavior("Catalog", "Rank exact titles, prefixes, and other substring matches")
+    def test_sort_by_relevance_ranks_title_matches(self) -> None:
+        self.assertIsNone(self.seed_error, self.seed_error)
+        original_order = [
+            ("crystal-harbor", 899), ("lunar-circuit", None), ("echo-summit", 1299),
+            ("paper-orbit", 599), ("ember-atlas", 1499), ("tidal-vault", 949),
+        ]
+        self.assert_filtered_products(original_order, sort="relevance", q=" ")
+        self.assert_filtered_products(original_order, sort="")
+
+        self.fixture._sql("""
+            INSERT INTO products (slug, title, description, platform, region)
+            VALUES
+                ('sort-middle-a', 'Beyond Harbor Trial', 'Sort fixture', 'Steam', 'EU'),
+                ('sort-prefix-a', 'Harbor Trial Deluxe', 'Sort fixture', 'Steam', 'EU'),
+                ('sort-exact', 'Harbor Trial', 'Sort fixture', 'Steam', 'EU'),
+                ('sort-middle-b', 'Another Harbor Trial', 'Sort fixture', 'Steam', 'EU'),
+                ('sort-prefix-b', 'Harbor Trial Edition', 'Sort fixture', 'Steam', 'EU');
+        """)
+        self.addCleanup(self.fixture._sql, """
+            DELETE FROM products WHERE slug IN (
+                'sort-middle-a', 'sort-prefix-a', 'sort-exact', 'sort-middle-b', 'sort-prefix-b'
+            );
+        """)
+        self.assert_filtered_products([
+            ("sort-exact", None), ("sort-prefix-a", None), ("sort-prefix-b", None),
+            ("sort-middle-a", None), ("sort-middle-b", None),
+        ], sort="relevance", q="  HARBOR TRIAL  ", platform="Steam")
+        self.assert_filtered_products([], sort="relevance", q="unknown test title")
+
+    @catalog_behavior("Catalog", "Reject unsupported sorting values")
+    def test_sort_rejects_unknown_mode(self) -> None:
+        for mode in ("rating", "PRICE_ASC", " ", "price_asc\x00"):
+            with self.subTest(sort=mode):
+                payload = self.json_body(self.catalog.list_products(sort=mode), 400)
+                self.assertEqual(payload, {
+                    "code": "invalid_catalog_filters",
+                    "message": "Check the catalog filters.",
+                })
+
     @catalog_behavior("Product details", "Seller offers")
     def test_product_returns_two_distinct_seller_offers(self) -> None:
         """Verify D1-03 by checking separate offers, prices, and stock flags."""
