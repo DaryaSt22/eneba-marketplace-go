@@ -166,6 +166,82 @@ class DemoCatalogTests(CatalogAssertions):
         cls.catalog = cls.fixture.start()
         cls.seed_error = cls.fixture.seed_demo()
 
+    def assert_filtered_products(self, expected: list[tuple[str, int | None]], **filters: str | int) -> None:
+        """Check the ordered slugs, prices, and matching count."""
+        catalog = self.json_body(self.catalog.list_products(**filters), 200)
+        self.assertEqual(
+            [(item["slug"], item["minPriceCents"]) for item in catalog["items"]],
+            expected,
+        )
+        self.assertEqual(catalog["total"], len(expected))
+
+    @catalog_behavior("Catalog", "Combine platform, region, and title filters")
+    def test_filters_combine_facets_with_title_search(self) -> None:
+        self.assertIsNone(self.seed_error, self.seed_error)
+        for filters, expected in (
+            ({"platform": "  gog ", "region": "nA"}, [("lunar-circuit", None), ("tidal-vault", 949)]),
+            ({"platform": "Steam", "region": "EU"}, [("crystal-harbor", 899), ("ember-atlas", 1499)]),
+            ({"platform": "steam", "region": "EU", "q": " AL HARB "}, [("crystal-harbor", 899)]),
+            ({"platform": "gog", "region": "EU", "q": "harbor"}, []),
+            ({"platform": "Ste"}, []),
+            ({"region": "unknown"}, []),
+            ({"platform": " ", "region": " ", "q": "paper"}, [("paper-orbit", 599)]),
+        ):
+            with self.subTest(filters=filters):
+                self.assert_filtered_products(expected, **filters)
+
+    @catalog_behavior("Catalog", "Filter inclusive prices of stocked offers")
+    def test_filters_use_inclusive_bounds_on_available_prices(self) -> None:
+        self.assertIsNone(self.seed_error, self.seed_error)
+        for filters, expected in (
+            ({"maxPriceCents": 799}, [("paper-orbit", 599)]),
+            ({"minPriceCents": 1299}, [("echo-summit", 1299), ("ember-atlas", 1499)]),
+            ({"minPriceCents": 899, "maxPriceCents": 1299, "platform": "Steam"},
+             [("crystal-harbor", 899), ("echo-summit", 1299)]),
+            ({"minPriceCents": 899, "maxPriceCents": 899}, [("crystal-harbor", 899)]),
+            ({"q": "crystal", "minPriceCents": 1000, "maxPriceCents": 1100}, []),
+            ({"maxPriceCents": 0}, []),
+            ({"q": "paper", "maxPriceCents": 9223372036854775807}, [("paper-orbit", 599)]),
+        ):
+            with self.subTest(filters=filters):
+                self.assert_filtered_products(expected, **filters)
+
+    @catalog_behavior("Catalog", "Use the next available price when an offer is disabled")
+    def test_filters_follow_live_available_price(self) -> None:
+        self.assertIsNone(self.seed_error, self.seed_error)
+        requested = {"q": "crystal", "minPriceCents": 1099, "maxPriceCents": 1099}
+        self.assert_filtered_products([], **requested)
+        offer = """
+            FROM products AS product, sellers AS seller
+            WHERE product_id = product.id AND seller_id = seller.id
+                AND product.slug = 'crystal-harbor' AND seller.slug = 'harbor-games';
+        """
+        self.fixture._sql("UPDATE offers SET active = FALSE " + offer)
+        try:
+            self.assert_filtered_products([("crystal-harbor", 1099)], **requested)
+            self.assert_filtered_products([], q="crystal", maxPriceCents=899)
+        finally:
+            self.fixture._sql("UPDATE offers SET active = TRUE " + offer)
+
+    @catalog_behavior("Catalog", "Reject invalid filters with a public error")
+    def test_filters_reject_invalid_bounds_and_text(self) -> None:
+        for filters in (
+            {"minPriceCents": -1},
+            {"maxPriceCents": "8.99"},
+            {"minPriceCents": ""},
+            {"maxPriceCents": " 899 "},
+            {"maxPriceCents": 9223372036854775808},
+            {"minPriceCents": 900, "maxPriceCents": 899},
+            {"platform": "Steam\x00"},
+            {"region": "EU\x00"},
+        ):
+            with self.subTest(filters=filters):
+                response = self.json_body(self.catalog.list_products(**filters), 400)
+                self.assertEqual(
+                    response,
+                    {"code": "invalid_catalog_filters", "message": "Check the catalog filters."},
+                )
+
     @catalog_behavior("Product details", "Seller offers")
     def test_product_returns_two_distinct_seller_offers(self) -> None:
         """Verify D1-03 by checking separate offers, prices, and stock flags."""

@@ -79,9 +79,18 @@ func health(response http.ResponseWriter, _ *http.Request) {
 // listProducts builds the HTTP operation that reads product summaries from database.
 func listProducts(database *sql.DB) http.HandlerFunc {
 	return func(response http.ResponseWriter, request *http.Request) {
+		filters, ok := parseProductFilters(request.URL.RawQuery)
+		if !ok {
+			writeJSON(response, http.StatusBadRequest, map[string]string{
+				"code":    "invalid_catalog_filters",
+				"message": "Check the catalog filters.",
+			})
+			return
+		}
+
 		ctx, cancel := context.WithTimeout(request.Context(), catalogTimeout)
 		defer cancel()
-		products, err := catalog.ListProducts(ctx, database, request.URL.Query().Get("q"))
+		products, err := catalog.ListProducts(ctx, database, filters)
 		writeProductList(response, products, err)
 	}
 }

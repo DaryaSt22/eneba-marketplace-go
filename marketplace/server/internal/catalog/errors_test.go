@@ -44,7 +44,7 @@ func TestListProductsPropagatesDatabaseErrors(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			db, mock := openCatalogMock(t)
 			test.arrange(mock.ExpectQuery("FROM products AS product"))
-			products, err := ListProducts(context.Background(), db, "harbor")
+			products, err := ListProducts(context.Background(), db, ProductFilters{Query: "harbor"})
 			if products != nil || err == nil || !strings.Contains(err.Error(), test.want) {
 				t.Fatalf("ListProducts = %v, %v; want no partial list and error containing %q", products, err, test.want)
 			}
