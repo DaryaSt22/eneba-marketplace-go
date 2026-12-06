@@ -4,7 +4,7 @@ import unittest
 from urllib.request import urlopen
 
 from catalog_reporting import catalog_behavior
-from fixtures.catalog_mvp import CatalogFixture, CatalogResponse
+from fixtures.catalog_mvp import CatalogApi, CatalogFixture, CatalogResponse
 
 
 class CatalogAssertions(unittest.TestCase):
@@ -277,3 +277,63 @@ class HomepageBannerTests(CatalogAssertions):
         inactive_seed_error = fixture.seed_demo()
         self.assertIsNone(inactive_seed_error, inactive_seed_error)
         self.assertEqual(self.json_body(homepage.get_homepage_banner(), 200), {"item": None})
+
+
+class HomepageDealsTests(CatalogAssertions):
+    """Check that promotions follow current prices, inventory, and the configured order."""
+
+    def assert_deals(self, homepage: CatalogApi, expected: list[tuple[str, int]]) -> None:
+        payload = self.json_body(homepage.list_homepage_deals(), 200)
+        self.assertEqual(payload["total"], len(expected))
+        self.assertEqual(
+            [(item["slug"], item["minPriceCents"]) for item in payload["items"]],
+            expected,
+        )
+
+    @catalog_behavior("Homepage", "Read live deals in promotion order")
+    def test_deals_follow_configuration_and_available_offers(self) -> None:
+        fixture = CatalogFixture()
+        self.addCleanup(fixture.close)
+        homepage = fixture.start()
+
+        self.assertEqual(self.json_body(homepage.list_homepage_deals(), 200), {"items": [], "total": 0})
+
+        seed_error = fixture.seed_demo()
+        self.assertIsNone(seed_error, seed_error)
+        self.assert_deals(homepage, [("echo-summit", 1299), ("crystal-harbor", 899), ("ember-atlas", 1499)])
+
+        fixture._sql("""
+            UPDATE promotions SET position = 4
+            WHERE product_id = (SELECT id FROM products WHERE slug = 'echo-summit');
+
+            UPDATE promotions SET active = FALSE
+            WHERE product_id = (SELECT id FROM products WHERE slug = 'ember-atlas');
+
+            UPDATE offers SET price_cents = 1199
+            WHERE product_id = (SELECT id FROM products WHERE slug = 'echo-summit');
+
+            UPDATE digital_keys SET issued_at = NOW()
+            WHERE offer_id IN (
+                SELECT offer.id FROM offers AS offer
+                JOIN products AS product ON product.id = offer.product_id
+                WHERE product.slug = 'crystal-harbor' AND offer.price_cents = 899
+            );
+        """)
+        current = [("crystal-harbor", 1099), ("echo-summit", 1199)]
+        self.assert_deals(homepage, current)
+
+        repeat_error = fixture.seed_demo()
+        self.assertIsNone(repeat_error, repeat_error)
+        self.assert_deals(homepage, current)
+
+        fixture._sql("""
+            UPDATE digital_keys SET issued_at = NOW()
+            WHERE issued_at IS NULL AND offer_id IN (
+                SELECT offer.id FROM offers AS offer
+                JOIN products AS product ON product.id = offer.product_id
+                WHERE product.slug = 'crystal-harbor'
+            );
+        """)
+        self.assert_deals(homepage, [("echo-summit", 1199)])
+        featured = self.json_body(homepage.list_bestsellers(), 200)
+        self.assertIn("crystal-harbor", [item["slug"] for item in featured["items"]])

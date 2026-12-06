@@ -55,6 +55,10 @@ class CatalogApi:
         """Read the active homepage campaign."""
         return self._get("Read the homepage banner", "/api/v1/home/banner")
 
+    def list_homepage_deals(self) -> CatalogResponse:
+        """Read the homepage promotion selection."""
+        return self._get("Read homepage deals", "/api/v1/home/deals")
+
     def list_bestsellers(self) -> CatalogResponse:
         """Read the homepage bestseller selection."""
         return self._get("List homepage bestsellers", "/api/v1/home/bestsellers")

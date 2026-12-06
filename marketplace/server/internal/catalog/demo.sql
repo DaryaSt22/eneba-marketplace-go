@@ -68,3 +68,9 @@ VALUES (
     TRUE
 )
 ON CONFLICT DO NOTHING;
+
+INSERT INTO promotions (product_id, position)
+SELECT products.id, selection.position
+FROM (VALUES ('echo-summit', 1), ('crystal-harbor', 2), ('ember-atlas', 3)) AS selection (slug, position)
+JOIN products ON products.slug = selection.slug
+ON CONFLICT DO NOTHING;
