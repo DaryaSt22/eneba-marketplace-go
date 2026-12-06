@@ -98,6 +98,8 @@ The Go line report combines unit and integration test counters. A separate Docke
 
 Istanbul combines the TypeScript unit and Chromium snapshots and includes application files the tests never import. All four metrics require 100% in [thresholds.json](tests/coverage/thresholds.json). Missing or invalid coverage input or a result below any floor fails CI. The `coverage-report` artifact and local report directory include `go.html`, `go-branches.md`, `go-branches.json`, `web/index.html` and `summary.md`.
 
+On pull requests from this repository, **Files changed** marks added and edited executable Go and TypeScript lines as covered, partially covered, or uncovered. Tests and reports use the pull request head to match the line numbers. **Coverage on changed lines** in **Checks** summarizes the diff and links to the full report. Fork pull requests receive the coverage report and the four threshold checks.
+
 ### Check style and lint before pushing
 
 Enable the hook once per clone. With Docker Desktop running, execute this from the repository root:
