@@ -2,16 +2,18 @@ import { useCallback } from "react";
 import {
   getHomepageBanner,
   listBestsellers,
+  listHomepageDeals,
   listProducts,
 } from "./catalog-api";
 import { ProductGrid } from "./product-card";
 import { RequestError } from "./request-error";
 import { useResource } from "./resource";
 
-/** Displays the active homepage campaign and the bestseller selection. */
+/** Displays the active campaign, bestsellers, and deals. */
 export function Home() {
   const banner = useResource(getHomepageBanner);
   const { resource, retry } = useResource(listBestsellers);
+  const deals = useResource(listHomepageDeals);
   const campaign =
     banner.resource.status === "ready" ? banner.resource.data : null;
   const FeaturedHeading = campaign ? "h2" : "h1";
@@ -52,6 +54,23 @@ export function Home() {
             <ProductGrid products={resource.data} nested={Boolean(campaign)} />
           ) : (
             <p role="status">No bestsellers yet.</p>
+          ))}
+      </section>
+      <section className="featured" aria-labelledby="deals-title">
+        <div className="section-heading">
+          <h2 id="deals-title">Deals</h2>
+        </div>
+        {deals.resource.status === "loading" && (
+          <p role="status">Loading deals…</p>
+        )}
+        {deals.resource.status === "unavailable" && (
+          <RequestError message="Could not load deals." retry={deals.retry} />
+        )}
+        {deals.resource.status === "ready" &&
+          (deals.resource.data.length ? (
+            <ProductGrid products={deals.resource.data} nested />
+          ) : (
+            <p role="status">No deals yet.</p>
           ))}
       </section>
     </>

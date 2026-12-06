@@ -59,6 +59,11 @@ test(
       "Could not load bestsellers.",
     );
     await expect(page.getByRole("link", { name: "Sign in" })).toBeVisible();
+    await expect(
+      page
+        .getByRole("region", { name: "Deals" })
+        .getByRole("link", { name: "Echo Summit" }),
+    ).toBeVisible();
     bestsellersUnavailable = false;
     await page.getByRole("button", { name: "Try again" }).click();
     await expect(page.getByText("No bestsellers yet.")).toBeVisible();

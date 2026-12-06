@@ -71,6 +71,11 @@ export function listBestsellers(signal: AbortSignal): Promise<Product[]> {
   return readProducts("/api/v1/home/bestsellers", signal);
 }
 
+/** Reads the live homepage deals in their configured order. */
+export function listHomepageDeals(signal: AbortSignal): Promise<Product[]> {
+  return readProducts("/api/v1/home/deals", signal);
+}
+
 /** Reads one product and returns null for an unknown slug. */
 export async function getProduct(
   slug: string,

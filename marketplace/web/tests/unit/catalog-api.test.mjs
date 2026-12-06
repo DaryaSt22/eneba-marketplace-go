@@ -3,6 +3,7 @@ import {
   getHomepageBanner,
   getProduct,
   listBestsellers,
+  listHomepageDeals,
   listProducts,
 } from "../../src/catalog-api.ts";
 import { unitTest } from "./reporting.mjs";
@@ -107,6 +108,29 @@ unitTest(
       Response.json({ item: { headline: "Weekend picks" } }),
     );
     await assert.rejects(getHomepageBanner(signal), /invalid campaign/);
+  },
+  { feature: "Homepage", story: "API response validation" },
+);
+
+unitTest(
+  "reads the deals in their server order and rejects a malformed list",
+  async (_, context) => {
+    const signal = new AbortController().signal;
+    const items = [
+      { slug: "echo-summit", minPriceCents: 1299 },
+      { slug: "crystal-harbor", minPriceCents: 899 },
+    ];
+    const fetch = context.mock.method(globalThis, "fetch", async () =>
+      Response.json({ items, total: items.length }),
+    );
+    assert.deepEqual(await listHomepageDeals(signal), items);
+    assert.deepEqual(fetch.mock.calls[0].arguments, [
+      "/api/v1/home/deals",
+      { signal },
+    ]);
+
+    fetch.mock.mockImplementation(async () => Response.json({ items: null }));
+    await assert.rejects(listHomepageDeals(signal), /missing its product list/);
   },
   { feature: "Homepage", story: "API response validation" },
 );

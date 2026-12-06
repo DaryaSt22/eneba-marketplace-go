@@ -87,14 +87,18 @@ test(
 test(
   "shows the seeded bestseller selection on the homepage",
   storefrontBehavior("Catalog", "Bestsellers"),
-  async ({ catalog }) => {
+  async ({ catalog, page }) => {
     // Open the homepage and observe its selection request.
     const response = await catalog.openWithBestsellers();
 
-    // The chosen title is visible and a catalog-only title is absent.
     expect(response).toEqual({ status: 200, sameOrigin: true });
-    await expect(catalog.product("Crystal Harbor")).toBeVisible();
-    await expect(catalog.product("Echo Summit")).toHaveCount(0);
+    const selection = page.getByRole("region", { name: "Bestsellers" });
+    await expect(
+      selection.getByRole("link", { name: "Crystal Harbor", exact: true }),
+    ).toBeVisible();
+    await expect(
+      selection.getByRole("link", { name: "Echo Summit", exact: true }),
+    ).toHaveCount(0);
   },
 );
 
