@@ -13,7 +13,7 @@ export function ProductPage({
 }: {
   slug: string;
   cart: readonly SavedCartItem[];
-  onChoose: (offerId: number, slug: string) => void;
+  onChoose: (offerId: number, slug: string, moveFocusToCart: boolean) => void;
 }) {
   const load = useCallback(
     (signal: AbortSignal) => getProduct(slug, signal),
@@ -96,7 +96,9 @@ export function ProductPage({
                     className="button button-primary"
                     type="button"
                     disabled={selected || !offer.available}
-                    onClick={() => onChoose(offer.id, product.slug)}
+                    onClick={(event) =>
+                      onChoose(offer.id, product.slug, event.detail === 0)
+                    }
                   >
                     {selected
                       ? "In cart"

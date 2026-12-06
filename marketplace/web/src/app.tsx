@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { AuthPage } from "./auth-page";
 import { CartPage } from "./cart-page";
 import { CheckoutPage } from "./checkout-page";
@@ -21,6 +28,8 @@ export function App() {
   const [storageFailed, setStorageFailed] = useState(false);
   const [account, setAccount] = useState<Account | null | undefined>();
   const [signOutFailed, setSignOutFailed] = useState(false);
+  const cartLink = useRef<HTMLAnchorElement>(null);
+  const focusCartAfterAdd = useRef(false);
   const location = new URL(window.location.href);
   const path = location.pathname.replace(/\/$/, "") || "/";
   const query = location.searchParams.get("q")?.trim() ?? "";
@@ -35,6 +44,12 @@ export function App() {
   const orderId = readOrderId(path);
 
   useEffect(() => watchCart(() => setCart(loadCart())), []);
+  useLayoutEffect(() => {
+    if (focusCartAfterAdd.current) {
+      focusCartAfterAdd.current = false;
+      cartLink.current?.focus();
+    }
+  }, [cart]);
   useEffect(() => {
     let active = true;
     void getCurrentAccount().then(
@@ -53,7 +68,12 @@ export function App() {
   }
 
   /** Adds the named offer without rewriting listings saved by other tabs. */
-  function chooseOffer(offerId: number, productSlug: string) {
+  function chooseOffer(
+    offerId: number,
+    productSlug: string,
+    moveFocusToCart: boolean,
+  ) {
+    focusCartAfterAdd.current = moveFocusToCart;
     const item: SavedCartItem = { offerId, productSlug, quantity: 1 };
     updateCart(saveCartItem(item), addProductOffer(cart, item));
   }
@@ -153,6 +173,7 @@ export function App() {
               <a href="/login">Sign in</a>
             ) : null}
             <a
+              ref={cartLink}
               className="cart-link"
               href="/cart"
               aria-current={onCart ? "page" : undefined}
