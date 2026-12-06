@@ -153,6 +153,29 @@ paths:
                   value: { item: null }
         '503':
           $ref: '#/components/responses/CatalogUnavailable'
+  /api/v1/home/deals:
+    get:
+      operationId: listHomepageDeals
+      summary: Get the home page deals selection
+      description: Returns active promotions in their configured order. Prices use the cheapest seller offer that is active and has an unissued key.
+      responses:
+        '200':
+          description: Product summaries for the eligible promotions. An empty selection or no available offers returns an empty list.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProductList'
+              examples:
+                active:
+                  value:
+                    items:
+                      - { id: 3, slug: echo-summit, title: Echo Summit, platform: Steam, region: NA, minPriceCents: 1299 }
+                      - { id: 1, slug: crystal-harbor, title: Crystal Harbor, platform: Steam, region: EU, minPriceCents: 899 }
+                    total: 2
+                empty:
+                  value: { items: [], total: 0 }
+        '503':
+          $ref: '#/components/responses/CatalogUnavailable'
   /api/v1/auth/register:
     post:
       operationId: register

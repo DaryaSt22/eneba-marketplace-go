@@ -72,6 +72,15 @@ func ListBestsellers(ctx context.Context, database *sql.DB) ([]Product, error) {
 	`)
 }
 
+// ListHomepageDeals reads active promotions with available offers in their configured order.
+func ListHomepageDeals(ctx context.Context, database *sql.DB) ([]Product, error) {
+	return readProducts(ctx, database, productSummaries+`
+		JOIN promotions AS promotion ON promotion.product_id = product.id
+		WHERE promotion.active AND prices.min_price_cents IS NOT NULL
+		ORDER BY promotion.position
+	`)
+}
+
 // GetProduct reads a product by slug and its offers from one database snapshot.
 // It returns sql.ErrNoRows when the slug does not exist.
 func GetProduct(ctx context.Context, database *sql.DB, slug string) (ProductDetail, error) {

@@ -34,6 +34,7 @@ func NewHandler(database *sql.DB, assets http.FileSystem) http.Handler {
 	api.HandleFunc("GET /api/v1/products/{slug}", getProduct(database))
 	api.HandleFunc("GET /api/v1/home/bestsellers", listBestsellers(database))
 	api.HandleFunc("GET /api/v1/home/banner", getHomepageBanner(database))
+	api.HandleFunc("GET /api/v1/home/deals", listHomepageDeals(database))
 	registerPurchaseRoutes(api, database)
 
 	root := http.NewServeMux()
@@ -129,6 +130,16 @@ func getHomepageBanner(database *sql.DB) http.HandlerFunc {
 		default:
 			writeJSON(response, http.StatusOK, homepageBanner{Item: &banner})
 		}
+	}
+}
+
+// listHomepageDeals reads the configured homepage promotions and their available prices.
+func listHomepageDeals(database *sql.DB) http.HandlerFunc {
+	return func(response http.ResponseWriter, request *http.Request) {
+		ctx, cancel := context.WithTimeout(request.Context(), catalogTimeout)
+		defer cancel()
+		products, err := catalog.ListHomepageDeals(ctx, database)
+		writeProductList(response, products, err)
 	}
 }
 
