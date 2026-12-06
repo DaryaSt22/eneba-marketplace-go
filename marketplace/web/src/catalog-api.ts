@@ -51,25 +51,46 @@ export function readCatalogFilters(source: URLSearchParams): URLSearchParams {
   return filters;
 }
 
-/** Builds a catalog or API link with the supplied title and nonempty filters. */
+/** The sort modes accepted by the API and their storefront labels. */
+export const catalogSortOptions = [
+  ["", "Default order"],
+  ["relevance", "Relevance"],
+  ["popular", "Popularity"],
+  ["price_asc", "Price low to high"],
+  ["price_desc", "Price high to low"],
+] as const;
+
+/** Picks supported filters and a recognized sort order from the URL. */
+export function readCatalogParameters(
+  source: URLSearchParams,
+): URLSearchParams {
+  const parameters = readCatalogFilters(source);
+  const sort = source.get("sort");
+  if (sort && catalogSortOptions.some(([mode]) => mode === sort)) {
+    parameters.set("sort", sort);
+  }
+  return parameters;
+}
+
+/** Builds a catalog or API link with the supplied title, filters, and sort. */
 export function catalogUrl(
   path: string,
   query: string,
-  filters = new URLSearchParams(),
+  options: URLSearchParams,
 ): string {
-  const parameters = readCatalogFilters(filters);
+  const parameters = readCatalogParameters(options);
   if (query) parameters.set("q", query);
   const search = parameters.toString();
   return search ? `${path}?${search}` : path;
 }
 
-/** Reads the catalog using the title and filters from the current page. */
+/** Reads the catalog using the current title, filters, and sort order. */
 export function listProducts(
   signal: AbortSignal,
   query = "",
-  filters = new URLSearchParams(),
+  options = new URLSearchParams(),
 ): Promise<Product[]> {
-  return readProducts(catalogUrl("/api/v1/products", query, filters), signal);
+  return readProducts(catalogUrl("/api/v1/products", query, options), signal);
 }
 
 /** Reads the active campaign or null when the banner is inactive. */

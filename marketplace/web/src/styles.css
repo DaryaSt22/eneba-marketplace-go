@@ -47,11 +47,13 @@ a {
 }
 
 button,
-input {
+input,
+select {
   font: inherit;
 }
 
-input {
+input,
+select {
   min-height: 2.75rem;
   padding: 0.625rem 0.75rem;
   border: 1px solid var(--line);
@@ -538,8 +540,25 @@ input {
   gap: 0.5rem 1rem;
 }
 
-.catalog-filter-summary {
+.catalog-toolbar,
+.catalog-sort {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.catalog-toolbar {
   margin-bottom: 1rem;
+}
+
+.catalog-sort {
+  max-width: 100%;
+  margin-inline-start: auto;
+}
+
+.catalog-sort select {
+  max-width: 100%;
 }
 
 .catalog-filter-summary ul {

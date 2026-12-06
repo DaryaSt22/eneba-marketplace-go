@@ -165,3 +165,40 @@ unitTest(
   },
   story,
 );
+
+unitTest(
+  "sends supported sorting with search and filters and omits unknown modes",
+  async (_, context) => {
+    const signal = new AbortController().signal;
+    const fetch = context.mock.method(globalThis, "fetch", async () =>
+      Response.json({ items: [] }),
+    );
+    const options = new URLSearchParams({
+      sort: "price_desc",
+      platform: "Steam",
+      region: "EU",
+    });
+
+    assert.deepEqual(await listProducts(signal, "Atlas", options), []);
+    const valid = new URL(fetch.mock.calls[0].arguments[0], "http://localhost");
+    assert.deepEqual(Object.fromEntries(valid.searchParams), {
+      q: "Atlas",
+      platform: "Steam",
+      region: "EU",
+      sort: "price_desc",
+    });
+
+    options.set("sort", "constructor");
+    await listProducts(signal, "Atlas", options);
+    const invalid = new URL(
+      fetch.mock.calls[1].arguments[0],
+      "http://localhost",
+    );
+    assert.deepEqual(Object.fromEntries(invalid.searchParams), {
+      q: "Atlas",
+      platform: "Steam",
+      region: "EU",
+    });
+  },
+  story,
+);
