@@ -33,13 +33,43 @@ export interface ProductDetail extends Product {
   offers: Offer[];
 }
 
-/** Reads the catalog or filters it by the supplied title query. */
+/** The product filters accepted by the public catalog API. */
+export const catalogFilterNames = [
+  "platform",
+  "region",
+  "minPriceCents",
+  "maxPriceCents",
+] as const;
+
+/** Picks supported filters for the catalog, search form, and API. */
+export function readCatalogFilters(source: URLSearchParams): URLSearchParams {
+  const filters = new URLSearchParams();
+  for (const name of catalogFilterNames) {
+    const value = source.get(name);
+    if (value) filters.set(name, value);
+  }
+  return filters;
+}
+
+/** Builds a catalog or API link with the supplied title and nonempty filters. */
+export function catalogUrl(
+  path: string,
+  query: string,
+  filters = new URLSearchParams(),
+): string {
+  const parameters = readCatalogFilters(filters);
+  if (query) parameters.set("q", query);
+  const search = parameters.toString();
+  return search ? `${path}?${search}` : path;
+}
+
+/** Reads the catalog using the title and filters from the current page. */
 export function listProducts(
   signal: AbortSignal,
   query = "",
+  filters = new URLSearchParams(),
 ): Promise<Product[]> {
-  const search = query ? `?${new URLSearchParams({ q: query })}` : "";
-  return readProducts(`/api/v1/products${search}`, signal);
+  return readProducts(catalogUrl("/api/v1/products", query, filters), signal);
 }
 
 /** Reads the active campaign or null when the banner is inactive. */
