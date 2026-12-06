@@ -67,8 +67,12 @@ export class CatalogPanel {
   /** Provides an empty catalog response to this scenario's browser. */
   async simulateEmptyCatalog(): Promise<void> {
     await browserStep(this.page, "Provide an empty catalog", () =>
-      this.page.route(`**${productsPath}`, (route) =>
-        route.fulfill({ json: { items: [], total: 0 } }),
+      this.page.route(
+        (url) => url.pathname === productsPath,
+        (route) =>
+          route.fulfill({
+            json: { items: [], total: 0, page: 1, pageSize: 3, totalPages: 0 },
+          }),
       ),
     );
   }
@@ -79,8 +83,13 @@ export class CatalogPanel {
       this.page,
       "Make the catalog temporarily unavailable",
       () =>
-        this.page.route(`**${productsPath}`, (route) =>
-          route.fulfill({ status: 503, json: { code: "catalog_unavailable" } }),
+        this.page.route(
+          (url) => url.pathname === productsPath,
+          (route) =>
+            route.fulfill({
+              status: 503,
+              json: { code: "catalog_unavailable" },
+            }),
         ),
     );
   }

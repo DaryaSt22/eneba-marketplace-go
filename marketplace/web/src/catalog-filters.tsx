@@ -15,11 +15,13 @@ export function CatalogFilterPanel({
   query,
   filters,
   sort,
+  pageSize,
 }: {
   path: string;
   query: string;
   filters: URLSearchParams;
   sort: string;
+  pageSize: string;
 }) {
   const [expanded, setExpanded] = useState(false);
   const [error, setError] = useState("");
@@ -45,6 +47,7 @@ export function CatalogFilterPanel({
       minPriceCents: minimum,
       maxPriceCents: maximum,
       sort,
+      pageSize,
     });
     window.location.assign(catalogUrl(path, query, next));
   }

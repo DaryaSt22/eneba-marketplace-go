@@ -24,7 +24,7 @@ test(
   storefrontBehavior("Catalog", "Sort products and restore the order"),
   async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 900 });
-    await page.goto("/store");
+    await page.goto("/store?pageSize=6");
     const sort = page.getByLabel("Sort by");
     const apply = page.getByRole("button", { name: "Apply sort" });
     const cards = page.getByRole("article").getByRole("link");
@@ -83,7 +83,7 @@ test(
 
     await sort.selectOption("");
     await apply.click();
-    await expect(page).toHaveURL("/store");
+    await expect(page).toHaveURL("/store?pageSize=6");
     await expect(cards).toHaveText(defaultOrder);
   },
 );
@@ -162,6 +162,7 @@ test(
     expect(reply.status()).toBe(200);
     expect(Object.fromEntries(new URL(reply.url()).searchParams)).toEqual({
       platform: "GOG",
+      pageSize: "3",
     });
     await expect(sort).toHaveValue("");
     await expect(page.getByRole("article").getByRole("link")).toHaveText([
@@ -174,7 +175,10 @@ test(
       (url) =>
         url.pathname === productsPath &&
         url.searchParams.get("sort") === "popular",
-      (route) => route.fulfill({ json: { items: [], total: 0 } }),
+      (route) =>
+        route.fulfill({
+          json: { items: [], total: 0, page: 1, pageSize: 3, totalPages: 0 },
+        }),
     );
     await page.goto("/store?sort=popular");
     await expect(sort).toHaveValue("popular");

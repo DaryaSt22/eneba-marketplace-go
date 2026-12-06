@@ -68,7 +68,9 @@ test(
     await page.getByRole("button", { name: "Try again" }).click();
     await expect(page.getByText("No bestsellers yet.")).toBeVisible();
     await page.route("**/api/v1/products?*", (route) =>
-      route.fulfill({ json: { items: [] } }),
+      route.fulfill({
+        json: { items: [], total: 0, page: 1, pageSize: 3, totalPages: 0 },
+      }),
     );
     await page.goto("/search?q=Ghost");
     await expect(page.getByText("No games match this search.")).toBeVisible();

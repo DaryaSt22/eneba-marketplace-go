@@ -39,9 +39,10 @@ test(
       maxPriceCents: "900",
     };
     expect(reply.status()).toBe(200);
-    expect(Object.fromEntries(new URL(reply.url()).searchParams)).toEqual(
-      expected,
-    );
+    expect(Object.fromEntries(new URL(reply.url()).searchParams)).toEqual({
+      ...expected,
+      pageSize: "3",
+    });
     expect(Object.fromEntries(new URL(page.url()).searchParams)).toEqual(
       expected,
     );
