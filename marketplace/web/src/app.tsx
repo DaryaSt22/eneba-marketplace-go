@@ -178,7 +178,10 @@ export function App() {
               href="/cart"
               aria-current={onCart ? "page" : undefined}
             >
-              Cart <span className="cart-count">{cart.length}</span>
+              <span className="cart-label">Cart</span>
+              <span className="cart-count">
+                <span>{cart.length}</span>
+              </span>
             </a>
           </nav>
         </div>
