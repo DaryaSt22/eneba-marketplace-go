@@ -14,7 +14,7 @@ import { ProductGrid } from "./product-card";
 import { RequestError } from "./request-error";
 import { useResource } from "./resource";
 
-const defaultCatalogPageSize = "3";
+const defaultCatalogPageSize = "9";
 
 /** Displays the active campaign, bestsellers, and deals. */
 export function Home() {
@@ -111,6 +111,7 @@ export function Catalog({
     [query, parameterQuery],
   );
   const { resource, retry } = useResource(load);
+  const result = resource.status === "ready" ? resource.data : null;
 
   function pageHref(page: number) {
     const next = new URLSearchParams(parameters);
@@ -131,9 +132,45 @@ export function Catalog({
 
   return (
     <section aria-labelledby="catalog-title">
-      <div className="route-heading">
-        <h1 id="catalog-title">{query ? "Search results" : "Game catalog"}</h1>
-        {query && <p>Results for “{query}”</p>}
+      <div className="route-heading catalog-heading">
+        <div>
+          <h1 id="catalog-title">
+            {query ? "Search results" : "Game catalog"}
+          </h1>
+          {query && <p>Results for “{query}”</p>}
+        </div>
+        <form className="catalog-sort" onSubmit={applySort}>
+          <label htmlFor="catalog-sort">Sort by</label>
+          <span className="catalog-sort-select">
+            <select id="catalog-sort" name="sort" defaultValue={sort}>
+              {catalogSortOptions.map(([value, label]) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </span>
+          <button type="submit" className="button button-secondary">
+            Apply sort
+          </button>
+        </form>
+      </div>
+      <div className="catalog-summary">
+        {result && result.items.length > 0 && (
+          <p className="result-count" role="status">
+            {result.total} {result.total === 1 ? "game" : "games"}
+          </p>
+        )}
+        {hasFilters && (
+          <ActiveCatalogFilters
+            filters={filters}
+            clearHref={catalogUrl(
+              path,
+              query,
+              new URLSearchParams({ sort, pageSize }),
+            )}
+          />
+        )}
       </div>
       <div className="catalog-layout">
         <CatalogFilterPanel
@@ -144,31 +181,6 @@ export function Catalog({
           pageSize={pageSize}
         />
         <div>
-          <div className="catalog-toolbar">
-            {hasFilters && (
-              <ActiveCatalogFilters
-                filters={filters}
-                clearHref={catalogUrl(
-                  path,
-                  query,
-                  new URLSearchParams({ sort, pageSize }),
-                )}
-              />
-            )}
-            <form className="catalog-sort" onSubmit={applySort}>
-              <label htmlFor="catalog-sort">Sort by</label>
-              <select id="catalog-sort" name="sort" defaultValue={sort}>
-                {catalogSortOptions.map(([value, label]) => (
-                  <option key={value} value={value}>
-                    {label}
-                  </option>
-                ))}
-              </select>
-              <button type="submit" className="button button-secondary">
-                Apply sort
-              </button>
-            </form>
-          </div>
           {resource.status === "loading" && (
             <p role="status">Loading products…</p>
           )}
@@ -178,9 +190,9 @@ export function Catalog({
               retry={retry}
             />
           )}
-          {resource.status === "ready" && (
+          {result && (
             <CatalogResults
-              result={resource.data}
+              result={result}
               hasFilters={hasFilters}
               query={query}
               pageHref={pageHref}
@@ -192,7 +204,7 @@ export function Catalog({
   );
 }
 
-/** Shows page totals, products, and the navigation links supplied by the catalog. */
+/** Shows catalog products, pagination, and empty results. */
 function CatalogResults({
   result,
   hasFilters,
@@ -234,9 +246,6 @@ function CatalogResults({
 
   return (
     <>
-      <p className="result-count" role="status">
-        {result.total} {result.total === 1 ? "game" : "games"}
-      </p>
       <ProductGrid products={result.items} />
       {result.totalPages > 1 && (
         <nav className="catalog-pagination" aria-label="Catalog pagination">

@@ -41,7 +41,7 @@ test(
     expect(reply.status()).toBe(200);
     expect(Object.fromEntries(new URL(reply.url()).searchParams)).toEqual({
       ...expected,
-      pageSize: "3",
+      pageSize: "9",
     });
     expect(Object.fromEntries(new URL(page.url()).searchParams)).toEqual(
       expected,

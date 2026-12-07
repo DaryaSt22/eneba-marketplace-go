@@ -93,7 +93,7 @@ test(
   storefrontBehavior("Catalog", "Use sorting with searches and filters"),
   async ({ page }) => {
     await page.setViewportSize({ width: 360, height: 900 });
-    await page.goto("/search?q=E&platform=Steam&region=NA");
+    await page.goto("/search?q=E&platform=Steam&region=NA&pageSize=3");
     const sort = page.getByLabel("Sort by");
     const apply = page.getByRole("button", { name: "Apply sort" });
     await expect(sort).toHaveValue("");
@@ -109,6 +109,7 @@ test(
       platform: "Steam",
       region: "NA",
       sort: "relevance",
+      pageSize: "3",
     });
 
     await page.getByRole("link", { name: "Clear filters" }).click();
@@ -121,6 +122,7 @@ test(
     expect(Object.fromEntries(new URL(page.url()).searchParams)).toEqual({
       q: "E",
       sort: "relevance",
+      pageSize: "3",
     });
 
     await page.getByLabel("Search games").fill("harbor");
@@ -129,6 +131,7 @@ test(
     expect(Object.fromEntries(new URL(page.url()).searchParams)).toEqual({
       q: "harbor",
       sort: "relevance",
+      pageSize: "3",
     });
 
     await page.getByRole("button", { name: "Filters", exact: true }).click();
@@ -140,6 +143,7 @@ test(
     expect(Object.fromEntries(new URL(page.url()).searchParams)).toEqual({
       q: "harbor",
       sort: "relevance",
+      pageSize: "3",
       maxPriceCents: "800",
     });
     expect(
@@ -162,7 +166,7 @@ test(
     expect(reply.status()).toBe(200);
     expect(Object.fromEntries(new URL(reply.url()).searchParams)).toEqual({
       platform: "GOG",
-      pageSize: "3",
+      pageSize: "9",
     });
     await expect(sort).toHaveValue("");
     await expect(page.getByRole("article").getByRole("link")).toHaveText([
@@ -177,7 +181,7 @@ test(
         url.searchParams.get("sort") === "popular",
       (route) =>
         route.fulfill({
-          json: { items: [], total: 0, page: 1, pageSize: 3, totalPages: 0 },
+          json: { items: [], total: 0, page: 1, pageSize: 9, totalPages: 0 },
         }),
     );
     await page.goto("/store?sort=popular");
