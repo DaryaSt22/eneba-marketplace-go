@@ -10,7 +10,7 @@ test(
   storefrontBehavior("Catalog", "Browse pages and restore the current page"),
   async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 900 });
-    await page.goto("/store");
+    await page.goto("/store?pageSize=3");
     const pagination = page.getByRole("navigation", {
       name: "Catalog pagination",
     });
@@ -35,7 +35,7 @@ test(
     const reply = await response;
     expect(reply.status()).toBe(200);
     expect(new URL(reply.url()).searchParams.get("pageSize")).toBe("3");
-    await expect(page).toHaveURL("/store?page=2");
+    await expect(page).toHaveURL("/store?page=2&pageSize=3");
     await expect(pagination.getByText("Page 2 of 2")).toBeVisible();
     await expect(page.getByRole("status")).toHaveText("6 games");
     await expect(cards).toHaveText(pageTwo);
@@ -44,11 +44,11 @@ test(
     await page.reload();
     await expect(cards).toHaveText(pageTwo);
     await page.goBack();
-    await expect(page).toHaveURL("/store");
+    await expect(page).toHaveURL("/store?pageSize=3");
     await expect(cards).toHaveText(pageOne);
     await next.click();
     await previous.click();
-    await expect(page).toHaveURL("/store");
+    await expect(page).toHaveURL("/store?pageSize=3");
     await expect(cards).toHaveText(pageOne);
   },
 );

@@ -565,7 +565,8 @@ select {
   gap: 0.5rem 1rem;
 }
 
-.catalog-toolbar,
+.catalog-heading,
+.catalog-summary,
 .catalog-sort {
   display: flex;
   flex-wrap: wrap;
@@ -573,8 +574,25 @@ select {
   gap: 0.75rem;
 }
 
-.catalog-toolbar {
+.catalog-heading {
+  justify-content: space-between;
   margin-bottom: 1rem;
+}
+
+.catalog-heading p {
+  margin-block: 0.25rem 0;
+}
+
+.catalog-summary {
+  margin-bottom: 1rem;
+}
+
+.catalog-summary:empty {
+  display: none;
+}
+
+.catalog-summary .result-count {
+  margin: 0;
 }
 
 .catalog-sort {
@@ -582,8 +600,29 @@ select {
   margin-inline-start: auto;
 }
 
-.catalog-sort select {
+.catalog-sort-select {
+  position: relative;
+  min-width: 0;
   max-width: 100%;
+}
+
+.catalog-sort-select select {
+  max-width: 100%;
+  appearance: none;
+  padding-inline-end: 2rem;
+}
+
+.catalog-sort-select::after {
+  position: absolute;
+  top: 50%;
+  inset-inline-end: 0.875rem;
+  width: 0.45rem;
+  height: 0.45rem;
+  transform: translateY(-70%) rotate(45deg);
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  content: "";
+  pointer-events: none;
 }
 
 .catalog-filter-summary ul {
@@ -603,8 +642,29 @@ select {
 }
 
 @media (min-width: 53rem) {
+  .page-shell:has(.catalog-layout) {
+    padding-block-start: 1rem;
+  }
+
+  .catalog-layout .catalog-grid {
+    gap: 0.875rem;
+  }
+
   .catalog-layout {
     grid-template-columns: 13.75rem minmax(0, 1fr);
+  }
+
+  .catalog-layout .product-art {
+    aspect-ratio: 3 / 1;
+  }
+
+  .catalog-layout .product-summary-body {
+    gap: 0.25rem;
+    padding: 0.625rem 0.75rem;
+  }
+
+  .catalog-layout .product-summary h2 {
+    font-size: 1.125rem;
   }
 
   .catalog-filter-toggle {
