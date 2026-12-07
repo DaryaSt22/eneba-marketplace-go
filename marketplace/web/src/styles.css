@@ -206,6 +206,17 @@ select {
   border: 1px solid var(--line);
 }
 
+@media (width > 52rem) {
+  .header-nav .cart-link {
+    font-family: Arial, sans-serif;
+  }
+
+  .cart-label,
+  .cart-count > span {
+    text-box: trim-both cap alphabetic;
+  }
+}
+
 .cart-count {
   display: grid;
   min-width: 1.25rem;
