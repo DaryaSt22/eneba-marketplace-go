@@ -429,7 +429,7 @@ select {
   inset-inline: 0;
   aspect-ratio: 1;
   transform: translateY(-50%);
-  background: url("./assets/game-covers.jpg") 0 0 / 300% 200% no-repeat;
+  background-repeat: no-repeat;
 }
 
 .product-summary-body {

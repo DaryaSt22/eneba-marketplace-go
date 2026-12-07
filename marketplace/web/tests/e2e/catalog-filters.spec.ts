@@ -161,7 +161,7 @@ test(
       page.getByRole("list", { name: "Active filters" }),
     ).toContainText("Min €12.99");
     await page.getByRole("button", { name: "Try again" }).click();
-    await expect(page.getByRole("status")).toHaveText("2 games");
+    await expect(page.getByRole("status")).toHaveText("14 games");
     expect(calls).toBe(2);
   },
 );

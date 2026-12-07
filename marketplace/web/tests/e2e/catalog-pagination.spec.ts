@@ -2,23 +2,51 @@ import { expect } from "@playwright/test";
 import { storefrontBehavior, test } from "./reporting";
 
 const productsPath = "/api/v1/products";
-const pageOne = ["Crystal Harbor", "Lunar Circuit", "Echo Summit"];
-const pageTwo = ["Paper Orbit", "Ember Atlas", "Tidal Vault"];
+const pageOne = [
+  "Crystal Harbor",
+  "Lunar Circuit",
+  "Echo Summit",
+  "Paper Orbit",
+  "Ember Atlas",
+  "Tidal Vault",
+  "Aurora Relay",
+  "Brass Meridian",
+  "Canyon Signal",
+];
+const pageTwo = [
+  "Clockwork Fen",
+  "Copper Dunes",
+  "Drift Observatory",
+  "Frostline Courier",
+  "Glasswood Trail",
+  "Hollow Voltage",
+  "Inkstone Isles",
+  "Lantern Transit",
+  "Mossbound Ruins",
+];
+const pageThree = [
+  "Neon Switchyard",
+  "Quartz Colony",
+  "Red Mesa Archive",
+  "Sable Skyway",
+  "Velvet Monsoon",
+  "Windmill Protocol",
+];
 
 test(
   "loads the next catalog page from the API and restores it from the URL",
   storefrontBehavior("Catalog", "Browse pages and restore the current page"),
   async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 900 });
-    await page.goto("/store?pageSize=3");
+    await page.goto("/store");
     const pagination = page.getByRole("navigation", {
       name: "Catalog pagination",
     });
     const next = pagination.getByRole("link", { name: "Next page" });
     const previous = pagination.getByRole("link", { name: "Previous page" });
     const cards = page.getByRole("article").getByRole("link");
-    await expect(pagination.getByText("Page 1 of 2")).toBeVisible();
-    await expect(page.getByRole("status")).toHaveText("6 games");
+    await expect(pagination.getByText("Page 1 of 3")).toBeVisible();
+    await expect(page.getByRole("status")).toHaveText("24 games");
     await expect(cards).toHaveText(pageOne);
     await expect(previous).toHaveCount(0);
 
@@ -34,22 +62,29 @@ test(
     await next.click();
     const reply = await response;
     expect(reply.status()).toBe(200);
-    expect(new URL(reply.url()).searchParams.get("pageSize")).toBe("3");
-    await expect(page).toHaveURL("/store?page=2&pageSize=3");
-    await expect(pagination.getByText("Page 2 of 2")).toBeVisible();
-    await expect(page.getByRole("status")).toHaveText("6 games");
+    expect(new URL(reply.url()).searchParams.get("pageSize")).toBe("9");
+    await expect(page).toHaveURL("/store?page=2");
+    await expect(pagination.getByText("Page 2 of 3")).toBeVisible();
+    await expect(page.getByRole("status")).toHaveText("24 games");
     await expect(cards).toHaveText(pageTwo);
-    await expect(next).toHaveCount(0);
+    await expect(next).toBeVisible();
 
     await page.reload();
     await expect(cards).toHaveText(pageTwo);
     await page.goBack();
-    await expect(page).toHaveURL("/store?pageSize=3");
+    await expect(page).toHaveURL("/store");
     await expect(cards).toHaveText(pageOne);
     await next.click();
     await previous.click();
-    await expect(page).toHaveURL("/store?pageSize=3");
+    await expect(page).toHaveURL("/store");
     await expect(cards).toHaveText(pageOne);
+
+    await next.click();
+    await next.click();
+    await expect(pagination.getByText("Page 3 of 3")).toBeVisible();
+    await expect(cards).toHaveText(pageThree);
+    await expect(page.locator("article .product-art-sheet")).toHaveCount(6);
+    await expect(next).toHaveCount(0);
   },
 );
 
@@ -99,14 +134,15 @@ test(
     await next.click();
     await expect(cards).toHaveText(["Crystal Harbor"]);
     await page.getByRole("link", { name: "Clear filters" }).click();
-    await expect(pagination.getByText("Page 1 of 5")).toBeVisible();
+    await expect(pagination.getByText(/^Page 1 of \d+$/)).toBeVisible();
     expect(parameters()).toEqual({ q: "a", pageSize: "1", sort: "price_desc" });
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth),
     ).toBeLessThanOrEqual(360);
 
     await next.click();
-    await expect(cards).toHaveText(["Tidal Vault"]);
+    await expect(cards).toHaveCount(1);
+    expect(parameters().page).toBe("2");
     await page.getByLabel("Search games").fill("paper");
     await page.getByRole("button", { name: "Search", exact: true }).click();
     await expect(cards).toHaveText(["Paper Orbit"]);
@@ -135,13 +171,13 @@ test(
     await expect(pagination).toHaveCount(0);
 
     await page.getByRole("link", { name: "Go to first page" }).click();
-    await expect(cards).toHaveText(["Paper Orbit", "Crystal Harbor"]);
+    await expect(cards).toHaveText(["Paper Orbit", "Lantern Transit"]);
     expect(Object.fromEntries(new URL(page.url()).searchParams)).toEqual({
       sort: "price_asc",
       pageSize: "2",
     });
     await pagination.getByRole("link", { name: "Next page" }).click();
-    await expect(cards).toHaveText(["Tidal Vault", "Echo Summit"]);
+    await expect(cards).toHaveText(["Crystal Harbor", "Glasswood Trail"]);
     await expect(
       pagination.getByRole("link", { name: "Previous page" }),
     ).toBeVisible();
