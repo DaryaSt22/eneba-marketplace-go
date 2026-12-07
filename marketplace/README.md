@@ -60,7 +60,7 @@ postman collection run ./postman/collections/marketplace --env-var "baseUrl=$bas
 
 ## Load the demo catalog
 
-With Compose running, load the six demo products, seller offers, demo keys, and homepage selection:
+With Compose running, load the 24 demo games, seller offers, demo keys, and homepage selection:
 
 ```powershell
 docker compose run --rm app seed-demo
