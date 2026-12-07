@@ -1,3 +1,6 @@
+import demoCoversOne from "./assets/demo-covers-1.jpg";
+import demoCoversTwo from "./assets/demo-covers-2.jpg";
+import originalCovers from "./assets/game-covers.jpg";
 import type { Product } from "./catalog-api";
 
 const euros = new Intl.NumberFormat("en-IE", {
@@ -5,14 +8,70 @@ const euros = new Intl.NumberFormat("en-IE", {
   currency: "EUR",
 });
 
-const coverPositions = new Map([
-  ["lunar-circuit", "0% 0%"],
-  ["crystal-harbor", "50% 0%"],
-  ["paper-orbit", "100% 0%"],
-  ["echo-summit", "0% 100%"],
-  ["ember-atlas", "50% 100%"],
-  ["tidal-vault", "100% 100%"],
-]);
+const atlases = [
+  {
+    image: originalCovers,
+    rows: 2,
+    aspectRatio: "1",
+    slugs: [
+      "lunar-circuit",
+      "crystal-harbor",
+      "paper-orbit",
+      "echo-summit",
+      "ember-atlas",
+      "tidal-vault",
+    ],
+  },
+  {
+    image: demoCoversOne,
+    rows: 3,
+    aspectRatio: "3 / 2",
+    slugs: [
+      "aurora-relay",
+      "brass-meridian",
+      "canyon-signal",
+      "clockwork-fen",
+      "copper-dunes",
+      "drift-observatory",
+      "frostline-courier",
+      "glasswood-trail",
+      "hollow-voltage",
+    ],
+  },
+  {
+    image: demoCoversTwo,
+    rows: 3,
+    aspectRatio: "3 / 2",
+    slugs: [
+      "inkstone-isles",
+      "lantern-transit",
+      "mossbound-ruins",
+      "neon-switchyard",
+      "quartz-colony",
+      "red-mesa-archive",
+      "sable-skyway",
+      "velvet-monsoon",
+      "windmill-protocol",
+    ],
+  },
+];
+
+const coverStyles = new Map(
+  atlases.flatMap(({ image, rows, aspectRatio, slugs }) =>
+    slugs.map(
+      (slug, index) =>
+        [
+          slug,
+          {
+            aspectRatio,
+            backgroundImage: `url("${image}")`,
+            backgroundSize: `300% ${rows * 100}%`,
+            backgroundPosition: `${(index % 3) * 50}% ${(Math.floor(index / 3) * 100) / (rows - 1)}%`,
+          },
+        ] as const,
+    ),
+  ),
+);
 
 /** Formats an API price, given in euro cents, for the English storefront. */
 export function formatPrice(cents: number): string {
@@ -29,19 +88,14 @@ export function ProductArt({ product }: { product: Product }) {
   const path = product.coverUrl?.replace(/^\/+/, "");
   const source =
     path && !path.includes(":") && !path.includes("\\") ? `/${path}` : null;
-  const position = coverPositions.get(product.slug);
+  const coverStyle = coverStyles.get(product.slug);
 
   return (
     <div className="product-art" aria-hidden="true">
       {source ? (
         <img src={source} alt="" />
       ) : (
-        position && (
-          <span
-            className="product-art-sheet"
-            style={{ backgroundPosition: position }}
-          />
-        )
+        coverStyle && <span className="product-art-sheet" style={coverStyle} />
       )}
     </div>
   );

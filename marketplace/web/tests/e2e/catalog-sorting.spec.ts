@@ -12,11 +12,11 @@ const defaultOrder = [
 ];
 const ascendingOrder = [
   "Paper Orbit",
+  "Lantern Transit",
   "Crystal Harbor",
+  "Glasswood Trail",
   "Tidal Vault",
-  "Echo Summit",
-  "Ember Atlas",
-  "Lunar Circuit",
+  "Canyon Signal",
 ];
 
 test(
@@ -36,12 +36,12 @@ test(
       [
         "price_desc",
         [
-          "Ember Atlas",
-          "Echo Summit",
-          "Tidal Vault",
-          "Crystal Harbor",
-          "Paper Orbit",
-          "Lunar Circuit",
+          "Quartz Colony",
+          "Windmill Protocol",
+          "Sable Skyway",
+          "Drift Observatory",
+          "Hollow Voltage",
+          "Mossbound Ruins",
         ],
       ],
       [
@@ -76,10 +76,10 @@ test(
 
     await page.goBack();
     await expect(sort).toHaveValue("price_desc");
-    await expect(cards.first()).toHaveText("Ember Atlas");
+    await expect(cards.first()).toHaveText("Quartz Colony");
     await page.reload();
     await expect(sort).toHaveValue("price_desc");
-    await expect(cards.first()).toHaveText("Ember Atlas");
+    await expect(cards.first()).toHaveText("Quartz Colony");
 
     await sort.selectOption("");
     await apply.click();
@@ -160,7 +160,7 @@ test(
       (candidate) => new URL(candidate.url()).pathname === productsPath,
       { timeout: 5000 },
     );
-    await page.goto("/store?sort=constructor&platform=GOG");
+    await page.goto("/store?sort=constructor&platform=GOG&pageSize=9");
     const reply = await response;
     const sort = page.getByLabel("Sort by");
     expect(reply.status()).toBe(200);
@@ -173,6 +173,12 @@ test(
       "Lunar Circuit",
       "Paper Orbit",
       "Tidal Vault",
+      "Brass Meridian",
+      "Copper Dunes",
+      "Glasswood Trail",
+      "Lantern Transit",
+      "Quartz Colony",
+      "Velvet Monsoon",
     ]);
 
     await page.route(

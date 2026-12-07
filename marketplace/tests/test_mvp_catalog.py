@@ -191,6 +191,30 @@ class DemoCatalogTests(CatalogAssertions):
         self.assertEqual([item["slug"] for item in catalog["items"]], slugs)
         self.assertEqual({field: catalog.get(field) for field in metadata}, metadata)
 
+    @catalog_behavior("Demo data", "Browse all 24 demo games and their offers")
+    def test_seed_creates_twenty_four_games_with_stock(self) -> None:
+        self.assertIsNone(self.seed_error, self.seed_error)
+        products = []
+        for number, size in enumerate((9, 9, 6), start=1):
+            with self.subTest(page=number):
+                page = self.json_body(self.catalog.list_products(page=number, pageSize=9), 200)
+                self.assertEqual(
+                    {key: page[key] for key in ("page", "pageSize", "total", "totalPages")},
+                    {"page": number, "pageSize": 9, "total": 24, "totalPages": 3},
+                )
+                self.assertEqual(len(page["items"]), size)
+                products.extend(page["items"])
+
+        self.assertEqual(len({game["slug"] for game in products}), 24)
+        self.assertEqual(len({game["id"] for game in products}), 24)
+        stocked = [game for game in products if game["slug"] != "lunar-circuit"]
+        for game in stocked:
+            with self.subTest(game=game["slug"]):
+                self.assertGreater(game["minPriceCents"], 0)
+                detail = self.json_body(self.catalog.get_product(game["slug"]), 200)
+                self.assertTrue(any(offer["available"] for offer in detail["offers"]))
+
+
     @catalog_behavior("Catalog", "Use the default page size and preserve an out-of-range page")
     def test_pagination_defaults_and_large_page(self) -> None:
         self.fixture._sql("""
@@ -227,21 +251,22 @@ class DemoCatalogTests(CatalogAssertions):
         self.fixture._sql("UPDATE offers SET price_cents = 899 " + tidal_offer)
         self.addCleanup(self.fixture._sql, "UPDATE offers SET price_cents = 949 " + tidal_offer)
         pages = [
-            ["paper-orbit", "crystal-harbor"],
-            ["tidal-vault", "echo-summit"],
-            ["ember-atlas", "lunar-circuit"],
+            ["crystal-harbor"],
+            ["tidal-vault"],
+            ["glasswood-trail"],
             [],
         ]
         for number, slugs in enumerate(pages, start=1):
             with self.subTest(page=number):
                 self.assert_page(
-                    slugs, {"page": number, "pageSize": 2, "total": 6, "totalPages": 3},
-                    sort="price_asc", page=number, pageSize=2,
+                    slugs, {"page": number, "pageSize": 1, "total": 3, "totalPages": 3},
+                    sort="price_asc", minPriceCents=899, maxPriceCents=899, page=number, pageSize=1,
                 )
         self.assert_page(
-            pages[1], {"page": 2, "pageSize": 2, "total": 6, "totalPages": 3},
-            sort="price_asc", page=2, pageSize=2,
+            pages[1], {"page": 2, "pageSize": 1, "total": 3, "totalPages": 3},
+            sort="price_asc", minPriceCents=899, maxPriceCents=899, page=2, pageSize=1,
         )
+
 
     @catalog_behavior("Catalog", "Count filtered matches before slicing the sorted results")
     def test_pagination_counts_filtered_results(self) -> None:
@@ -303,11 +328,14 @@ class DemoCatalogTests(CatalogAssertions):
     def test_filters_use_inclusive_bounds_on_available_prices(self) -> None:
         self.assertIsNone(self.seed_error, self.seed_error)
         for filters, expected in (
-            ({"maxPriceCents": 799}, [("paper-orbit", 599)]),
-            ({"minPriceCents": 1299}, [("echo-summit", 1299), ("ember-atlas", 1499)]),
+            ({"maxPriceCents": 799}, [("paper-orbit", 599), ("lantern-transit", 799)]),
+            ({"minPriceCents": 1299, "platform": "Steam", "region": "Global"},
+             [("clockwork-fen", 1399), ("frostline-courier", 1299), ("inkstone-isles", 1499),
+              ("neon-switchyard", 1599), ("sable-skyway", 1999)]),
             ({"minPriceCents": 899, "maxPriceCents": 1299, "platform": "Steam"},
-             [("crystal-harbor", 899), ("echo-summit", 1299)]),
-            ({"minPriceCents": 899, "maxPriceCents": 899}, [("crystal-harbor", 899)]),
+             [("crystal-harbor", 899), ("echo-summit", 1299),
+              ("aurora-relay", 1199), ("frostline-courier", 1299)]),
+            ({"minPriceCents": 899, "maxPriceCents": 899}, [("crystal-harbor", 899), ("glasswood-trail", 899)]),
             ({"q": "crystal", "minPriceCents": 1000, "maxPriceCents": 1100}, []),
             ({"maxPriceCents": 0}, []),
             ({"q": "paper", "maxPriceCents": 9223372036854775807}, [("paper-orbit", 599)]),
@@ -361,17 +389,23 @@ class DemoCatalogTests(CatalogAssertions):
         """
         self.fixture._sql("UPDATE offers SET price_cents = 899 " + tidal_offer)
         self.addCleanup(self.fixture._sql, "UPDATE offers SET price_cents = 949 " + tidal_offer)
-        self.assert_filtered_products([
-            ("paper-orbit", 599), ("crystal-harbor", 899), ("tidal-vault", 899),
-            ("echo-summit", 1299), ("ember-atlas", 1499), ("lunar-circuit", None),
-        ], sort="price_asc")
-        self.assert_filtered_products([
-            ("ember-atlas", 1499), ("echo-summit", 1299), ("crystal-harbor", 899),
-            ("tidal-vault", 899), ("paper-orbit", 599), ("lunar-circuit", None),
-        ], sort="price_desc")
+        for mode, reverse in (("price_asc", False), ("price_desc", True)):
+            with self.subTest(mode=mode):
+                payload = self.json_body(self.catalog.list_products(sort=mode), 200)
+                self.assertEqual(payload["total"], 24)
+                games = payload["items"]
+                self.assertEqual(games[-1]["slug"], "lunar-circuit")
+                self.assertIsNone(games[-1]["minPriceCents"])
+                prices = [game["minPriceCents"] for game in games[:-1]]
+                self.assertEqual(prices, sorted(prices, reverse=reverse))
+                self.assertEqual(
+                    [game["slug"] for game in games if game["minPriceCents"] == 899],
+                    ["crystal-harbor", "tidal-vault", "glasswood-trail"],
+                )
         self.assert_filtered_products([
             ("ember-atlas", 1499), ("crystal-harbor", 899),
         ], sort="price_desc", platform="steam", region="EU", minPriceCents=899)
+
 
         cheaper_crystal_offer = """
             FROM products AS product, sellers AS seller
@@ -380,32 +414,43 @@ class DemoCatalogTests(CatalogAssertions):
         """
         self.fixture._sql("UPDATE offers SET active = FALSE " + cheaper_crystal_offer)
         self.addCleanup(self.fixture._sql, "UPDATE offers SET active = TRUE " + cheaper_crystal_offer)
-        self.assert_filtered_products([
-            ("tidal-vault", 899), ("crystal-harbor", 1099), ("echo-summit", 1299),
-        ], sort="price_asc", minPriceCents=899, maxPriceCents=1299)
+        payload = self.json_body(
+            self.catalog.list_products(sort="price_asc", minPriceCents=899, maxPriceCents=1299),
+            200,
+        )
+        self.assertEqual([
+            (game["slug"], game["minPriceCents"])
+            for game in payload["items"]
+            if game["slug"] in {"tidal-vault", "crystal-harbor", "echo-summit"}
+        ], [("tidal-vault", 899), ("crystal-harbor", 1099), ("echo-summit", 1299)])
+
 
     @catalog_behavior("Catalog", "Follow live bestseller positions in popularity order")
     def test_sort_by_popularity_uses_configured_bestsellers(self) -> None:
         self.assertIsNone(self.seed_error, self.seed_error)
-        self.assert_filtered_products([
-            ("lunar-circuit", None), ("crystal-harbor", 899), ("paper-orbit", 599),
-            ("echo-summit", 1299), ("ember-atlas", 1499), ("tidal-vault", 949),
-        ], sort="popular")
+        self.assert_page(
+            ["lunar-circuit", "crystal-harbor", "paper-orbit", "echo-summit", "ember-atlas", "tidal-vault"],
+            {"page": 1, "pageSize": 6, "total": 24, "totalPages": 4}, sort="popular", pageSize=6,
+        )
 
         with self.fixture.move_first_bestseller_to_end():
-            self.assert_filtered_products([
-                ("paper-orbit", 599), ("lunar-circuit", None), ("tidal-vault", 949),
-            ], sort="popular", platform="gog")
+            self.assert_page(
+                ["paper-orbit", "lunar-circuit", "tidal-vault"],
+                {"page": 1, "pageSize": 3, "total": 9, "totalPages": 3},
+                sort="popular", platform="gog", pageSize=3,
+            )
+
 
     @catalog_behavior("Catalog", "Rank exact titles, prefixes, and other substring matches")
     def test_sort_by_relevance_ranks_title_matches(self) -> None:
         self.assertIsNone(self.seed_error, self.seed_error)
         original_order = [
-            ("crystal-harbor", 899), ("lunar-circuit", None), ("echo-summit", 1299),
-            ("paper-orbit", 599), ("ember-atlas", 1499), ("tidal-vault", 949),
+            "crystal-harbor", "lunar-circuit", "echo-summit", "paper-orbit", "ember-atlas", "tidal-vault",
         ]
-        self.assert_filtered_products(original_order, sort="relevance", q=" ")
-        self.assert_filtered_products(original_order, sort="")
+        first_page = {"page": 1, "pageSize": 6, "total": 24, "totalPages": 4}
+        self.assert_page(original_order, first_page, sort="relevance", q=" ", pageSize=6)
+        self.assert_page(original_order, first_page, sort="", pageSize=6)
+
 
         self.fixture._sql("""
             INSERT INTO products (slug, title, description, platform, region)
